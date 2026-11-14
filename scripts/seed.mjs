@@ -3,7 +3,8 @@
  * Dados de exemplo para DESENVOLVIMENTO. Fala com a API em execução (não toca
  * na base de dados), por isso respeita as regras de negócio e não precisa de
  * dependências extra. Pode correr-se várias vezes: não duplica utilizadores,
- * serviços, reservas nem saldo. Para recomeçar do zero: docker compose down -v.
+ * serviços, reservas nem saldo (o saldo é carregado pelo simulador de
+ * pagamentos, com Idempotency-Key). Para recomeçar do zero: docker compose down -v.
  *
  *   npm run seed                                  (API em http://localhost:3000)
  *   docker compose exec api npm run seed          (dentro do contentor)
@@ -62,13 +63,13 @@ const CLIENTS = [
     fullName: 'Ana Cliente',
     nif: 'SEED00003',
     email: 'ana@seed.bulir.dev',
-    depositCents: 5_000_000,
+    topUpCents: 5_000_000,
   },
   {
     fullName: 'Bruno Cliente',
     nif: 'SEED00004',
     email: 'bruno@seed.bulir.dev',
-    depositCents: 200_000,
+    topUpCents: 200_000,
   },
 ];
 
@@ -90,12 +91,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function session() {
   const cookies = new Map();
 
-  async function request(method, path, body) {
+  async function request(method, path, body, headers) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const response = await fetch(`${API_URL}${path}`, {
         method,
         headers: {
           ...(body && { 'Content-Type': 'application/json' }),
+          ...headers,
           ...(cookies.size && {
             Cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; '),
           }),
@@ -126,7 +128,7 @@ function session() {
 
   return {
     get: (path) => request('GET', path),
-    post: (path, body) => request('POST', path, body),
+    post: (path, body, headers) => request('POST', path, body, headers),
   };
 }
 
@@ -157,7 +159,7 @@ async function signIn(user, role) {
   console.log(
     `  ${registered.status === 201 ? 'criado ' : 'já existe'} ${role.padEnd(8)} ${user.email}`,
   );
-  return { http, id: me.id, created: registered.status === 201 };
+  return { http, id: me.id };
 }
 
 async function seedServices(provider, wanted) {
@@ -202,16 +204,16 @@ async function main() {
   const clients = [];
   for (const spec of CLIENTS) {
     const client = await signIn(spec, 'CLIENT');
-    // Só carrega saldo quando a conta é nova: repetir o seed não cria dinheiro.
-    if (client.created) {
-      expect(
-        await client.http.post('/users/me/deposit', {
-          amountCents: spec.depositCents,
-        }),
-        [200],
-        'depositar',
-      );
-    }
+    // A Idempotency-Key garante que repetir o seed não carrega saldo outra vez.
+    expect(
+      await client.http.post(
+        '/payments',
+        { amountCents: spec.topUpCents, method: 'CARD' },
+        { 'Idempotency-Key': `seed-${spec.email.split('@')[0]}` },
+      ),
+      [200, 201],
+      'carregar saldo',
+    );
     clients.push(client);
   }
 
