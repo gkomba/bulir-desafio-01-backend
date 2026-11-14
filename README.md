@@ -50,16 +50,16 @@ Pode usar só a base de dados do Compose: `docker compose up db`.
 
 ## Variáveis de ambiente
 
-| Variável | Descrição |
-| --- | --- |
-| `PORT` | Porta da API (por defeito 3000). |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Credenciais do Postgres usadas pelo Compose. |
-| `DB_PORT` | Porta do Postgres exposta no host (dev). |
-| `DATABASE_URL` | Ligação à base de dados. No Compose é calculada a partir das variáveis acima. |
-| `JWT_SECRET` | Segredo de assinatura do access token. Obrigatório. Gere com `openssl rand -hex 32`. |
-| `FRONTEND_URL` | Base do link enviado no e-mail de recuperação de senha. Obrigatório. |
-| `RESEND_API_KEY` | Chave da API do Resend. Obrigatória. |
-| `MAIL_FROM` | Remetente. Com `onboarding@resend.dev` só se entrega ao dono da conta Resend. |
+| Variável                                            | Descrição                                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `PORT`                                              | Porta da API (por defeito 3000).                                                     |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Credenciais do Postgres usadas pelo Compose.                                         |
+| `DB_PORT`                                           | Porta do Postgres exposta no host (dev).                                             |
+| `DATABASE_URL`                                      | Ligação à base de dados. No Compose é calculada a partir das variáveis acima.        |
+| `JWT_SECRET`                                        | Segredo de assinatura do access token. Obrigatório. Gere com `openssl rand -hex 32`. |
+| `FRONTEND_URL`                                      | Base do link enviado no e-mail de recuperação de senha. Obrigatório.                 |
+| `RESEND_API_KEY`                                    | Chave da API do Resend. Obrigatória.                                                 |
+| `MAIL_FROM`                                         | Remetente. Com `onboarding@resend.dev` só se entrega ao dono da conta Resend.        |
 
 O `.env` nunca é versionado. Só o `.env.example`, com placeholders.
 
@@ -67,25 +67,25 @@ O `.env` nunca é versionado. Só o `.env.example`, com placeholders.
 
 Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas, está em `/docs`.
 
-| Método e rota | Quem | Descrição |
-| --- | --- | --- |
-| `POST /auth/register` | público | Regista um utilizador. |
-| `POST /auth/login` | público | Autentica e define os cookies. |
-| `POST /auth/refresh` | cookie de refresh | Roda o refresh token e emite novos cookies. |
-| `POST /auth/logout` | público | Revoga o refresh token e limpa os cookies. |
-| `GET /auth/me` | autenticado | Utilizador atual, com o saldo. |
-| `POST /auth/forgot-password` | público | Envia o e-mail de recuperação. Responde sempre 202. |
-| `POST /auth/reset-password` | público | Define a nova senha com o token do e-mail. |
-| `POST /payments` | cliente | Carrega saldo com um pagamento simulado. Aceita `Idempotency-Key`. |
-| `GET /payments`, `GET /payments/:id` | cliente | Histórico de pagamentos (filtro `status`, paginado) e detalhe. |
-| `POST /services` | prestador | Cria um serviço. |
-| `GET /services`, `GET /services/:id` | autenticado | Lista (paginada, filtro `providerId`) e consulta. |
-| `PATCH /services/:id`, `DELETE /services/:id` | prestador dono | Altera e remove. |
-| `POST /bookings` | cliente | Cria uma reserva e move o saldo. |
-| `GET /bookings`, `GET /bookings/:id` | autenticado | Histórico (filtro `status`, paginado) e detalhe. |
-| `PATCH /bookings/:id` | cliente dono | Reagenda uma reserva ativa. |
-| `POST /bookings/:id/cancel` | cliente dono | Cancela e devolve o valor. |
-| `POST /bookings/:id/complete` | prestador do serviço | Marca como concluída. |
+| Método e rota                                 | Quem                 | Descrição                                                          |
+| --------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
+| `POST /auth/register`                         | público              | Regista um utilizador.                                             |
+| `POST /auth/login`                            | público              | Autentica e define os cookies.                                     |
+| `POST /auth/refresh`                          | cookie de refresh    | Roda o refresh token e emite novos cookies.                        |
+| `POST /auth/logout`                           | público              | Revoga o refresh token e limpa os cookies.                         |
+| `GET /auth/me`                                | autenticado          | Utilizador atual, com o saldo.                                     |
+| `POST /auth/forgot-password`                  | público              | Envia o e-mail de recuperação. Responde sempre 202.                |
+| `POST /auth/reset-password`                   | público              | Define a nova senha com o token do e-mail.                         |
+| `POST /payments`                              | cliente              | Carrega saldo com um pagamento simulado. Aceita `Idempotency-Key`. |
+| `GET /payments`, `GET /payments/:id`          | cliente              | Histórico de pagamentos (filtro `status`, paginado) e detalhe.     |
+| `POST /services`                              | prestador            | Cria um serviço.                                                   |
+| `GET /services`, `GET /services/:id`          | autenticado          | Lista (paginada, filtro `providerId`) e consulta.                  |
+| `PATCH /services/:id`, `DELETE /services/:id` | prestador dono       | Altera e remove.                                                   |
+| `POST /bookings`                              | cliente              | Cria uma reserva e move o saldo.                                   |
+| `GET /bookings`, `GET /bookings/:id`          | autenticado          | Histórico (filtro `status`, paginado) e detalhe.                   |
+| `PATCH /bookings/:id`                         | cliente dono         | Reagenda uma reserva ativa.                                        |
+| `POST /bookings/:id/cancel`                   | cliente dono         | Cancela e devolve o valor.                                         |
+| `POST /bookings/:id/complete`                 | prestador do serviço | Marca como concluída.                                              |
 
 ### Exemplo
 
@@ -111,16 +111,17 @@ Os valores monetários são sempre **inteiros em cêntimos** (`priceCents`, `bal
 
 ### Códigos de erro
 
-| Código | Quando |
-| --- | --- |
-| 400 | Corpo, parâmetros ou query inválidos, campos desconhecidos, data no passado. |
-| 401 | Sem sessão, token inválido ou expirado, credenciais erradas. |
-| 403 | Perfil sem permissão (por exemplo, um cliente a criar um serviço) ou prestador que não é o dono. |
-| 404 | Recurso inexistente, ou reserva de que o utilizador não é participante. |
-| 409 | E-mail ou NIF já registado, reserva que já não está ativa, ou `Idempotency-Key` reutilizada com outro pedido. |
-| 402 | Pagamento recusado pelo simulador. O corpo traz o pagamento com `status: FAILED` e o motivo. |
-| 422 | Saldo insuficiente para reservar. |
-| 429 | Limite de pedidos excedido. |
+| Código | Quando                                                                                                                                          |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 202    | Pedido aceite mas ainda sem resultado (por exemplo, repetir uma `Idempotency-Key` cujo pagamento ainda está em curso), ou recuperação de senha. |
+| 400    | Corpo, parâmetros ou query inválidos, campos desconhecidos, data no passado.                                                                    |
+| 401    | Sem sessão, token inválido ou expirado, credenciais erradas.                                                                                    |
+| 402    | Pagamento recusado pelo simulador. O corpo traz o pagamento com `status: FAILED` e o motivo.                                                    |
+| 403    | Perfil sem permissão (por exemplo, um cliente a criar um serviço) ou prestador que não é o dono.                                                |
+| 404    | Recurso inexistente, ou reserva de que o utilizador não é participante.                                                                         |
+| 409    | E-mail ou NIF já registado, reserva que já não está ativa, ou `Idempotency-Key` reutilizada com outro pedido.                                   |
+| 422    | Saldo insuficiente para reservar.                                                                                                               |
+| 429    | Limite de pedidos excedido.                                                                                                                     |
 
 ## Simulador de pagamentos
 
@@ -132,7 +133,7 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 ```
 
 - **Métodos:** `CARD`, `MULTICAXA_EXPRESS` e `BANK_REFERENCE`. Não se enviam dados de cartão, para ninguém escrever um cartão verdadeiro num simulador.
-- **Resultado:** aprovado devolve **201**, e o pagamento fica `SUCCEEDED` com uma referência `SIM-XXXXXXXX`. Recusado devolve **402**, o pagamento fica `FAILED` com o motivo e o saldo não muda.
+- **Resultado:** aprovado devolve **201**, e o pagamento fica `SUCCEEDED` com uma referência `SIM-XXXXXXXX`. Recusado devolve **402**, o pagamento fica `FAILED` com o motivo e o saldo não muda. Se o pedido repetido apanhar um pagamento ainda em curso (`PENDING`), devolve **202**.
 - **Testar falhas:** o campo opcional `testScenario` escolhe o resultado do simulador, `SUCCESS` (por defeito), `DECLINED` ou `GATEWAY_ERROR`. Um gateway real ignoraria este campo.
 - **Idempotency-Key** (opcional, 1 a 64 caracteres `A-Z a-z 0-9 _ -`): repetir o pedido devolve o mesmo pagamento (200, com o cabeçalho `Idempotent-Replayed: true`) e nunca credita duas vezes. A mesma chave com outro valor ou método devolve 409.
 - **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 1 000 000 000 cêntimos: acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
@@ -216,11 +217,11 @@ npm run test:int      # integração e concorrência com um Postgres real
 
 ## Docker
 
-| Ficheiro | Para quê |
-| --- | --- |
-| `docker-compose.yml` | **Desenvolvimento:** hot reload, `src` montado por volume, Postgres exposto em `DB_PORT`. |
+| Ficheiro                  | Para quê                                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `docker-compose.yml`      | **Desenvolvimento:** hot reload, `src` montado por volume, Postgres exposto em `DB_PORT`.            |
 | `docker-compose.prod.yml` | **Produção:** imagem mínima, sem root, Postgres sem porta publicada e migrações como passo separado. |
-| `Dockerfile` | Estágios `dev`, `migrate`, `build` e `prod`. |
+| `Dockerfile`              | Estágios `dev`, `migrate`, `build` e `prod`.                                                         |
 
 Produção:
 
