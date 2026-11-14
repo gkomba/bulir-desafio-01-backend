@@ -2,6 +2,7 @@ import { InvalidCredentialsError } from '../domain/auth.errors.js';
 import {
   type AuthContext,
   createAuthContext,
+  validProviderRegistration,
   validRegistration,
 } from '../testing/auth-test-context.js';
 
@@ -57,5 +58,48 @@ describe('LoginUser', () => {
       .catch((e) => e);
     expect(unknownEmail).toBeInstanceOf(InvalidCredentialsError);
     expect(unknownEmail.message).toBe(wrongPassword.message);
+  });
+
+  describe('com o NIF', () => {
+    const provider = validProviderRegistration;
+
+    beforeEach(async () => {
+      await ctx.registerUser.execute(provider);
+    });
+
+    it('entra com o NIF e a senha de um prestador', async () => {
+      const { tokens, user } = await ctx.loginUser.execute({
+        nif: provider.nif,
+        password: provider.password,
+      });
+      expect(user.email).toBe(provider.email);
+      expect(await ctx.accessTokens.verify(tokens.accessToken)).toEqual({
+        id: user.id,
+        role: 'PROVIDER',
+      });
+    });
+
+    it('rejeita senha errada com o NIF', async () => {
+      await expect(
+        ctx.loginUser.execute({ nif: provider.nif, password: 'errada-errada' }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    });
+
+    it('rejeita NIF inexistente com o mesmo erro da senha errada', async () => {
+      const wrongPassword = await ctx.loginUser
+        .execute({ nif: provider.nif, password: 'errada-errada' })
+        .catch((e) => e);
+      const unknownNif = await ctx.loginUser
+        .execute({ nif: '000000000', password: provider.password })
+        .catch((e) => e);
+      expect(unknownNif).toBeInstanceOf(InvalidCredentialsError);
+      expect(unknownNif.message).toBe(wrongPassword.message);
+    });
+
+    it('rejeita um pedido sem e-mail nem NIF', async () => {
+      await expect(
+        ctx.loginUser.execute({ password: provider.password }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    });
   });
 });

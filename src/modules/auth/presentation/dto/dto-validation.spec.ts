@@ -97,6 +97,36 @@ describe('validação dos DTOs', () => {
     });
   });
 
+  describe('LoginDto com NIF', () => {
+    it('aceita só o e-mail ou só o NIF', async () => {
+      expect(
+        await errorsOf(LoginDto, { email: 'a@b.com', password: 'x' }),
+      ).toEqual([]);
+      expect(
+        await errorsOf(LoginDto, { nif: '123456789', password: 'x' }),
+      ).toEqual([]);
+    });
+
+    it('normaliza o NIF para maiúsculas, sem espaços', () => {
+      expect(
+        plainToInstance(LoginDto, { nif: ' 123456789la1 ', password: 'x' }).nif,
+      ).toBe('123456789LA1');
+    });
+
+    it.each([
+      ['NIF curto', { nif: '12345678', password: 'x' }, ['nif']],
+      ['NIF com símbolos', { nif: '12345-6789', password: 'x' }, ['nif']],
+      [
+        'e-mail e NIF juntos',
+        { email: 'a@b.com', nif: '123456789', password: 'x' },
+        ['email', 'nif'],
+      ],
+      ['sem e-mail nem NIF', { password: 'x' }, ['email', 'nif']],
+    ])('rejeita %s', async (_name, plain, fields) => {
+      expect(await errorsOf(LoginDto, plain)).toEqual(fields);
+    });
+  });
+
   describe('ResetPasswordDto', () => {
     const token = 'a'.repeat(64);
 

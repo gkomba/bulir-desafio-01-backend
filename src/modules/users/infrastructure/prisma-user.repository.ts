@@ -25,6 +25,11 @@ export class PrismaUserRepository extends UserRepository {
     return row && toEntity(row);
   }
 
+  async findByNif(nif: string): Promise<UserEntity | null> {
+    const row = await this.prisma.user.findUnique({ where: { nif } });
+    return row && toEntity(row);
+  }
+
   async existsByEmailOrNif(
     email: string,
     nif: string | null,

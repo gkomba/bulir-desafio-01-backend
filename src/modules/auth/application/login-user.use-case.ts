@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { UserEntity } from '../../users/domain/user.entity.js';
 import { UserRepository } from '../../users/domain/user.repository.js';
 import { AccessTokenService } from '../domain/access-token.service.js';
 import type { SessionTokens } from '../domain/auth-user.js';
@@ -9,8 +10,10 @@ import { RefreshTokenRepository } from '../domain/refresh-token.repository.js';
 import { REFRESH_TOKEN_TTL_MS } from '../domain/session.policy.js';
 import { type PublicUser, toPublicUser } from './public-user.js';
 
+/** Entra-se com o e-mail ou com o NIF (só os prestadores têm NIF), e a senha. */
 export interface LoginUserInput {
-  email: string;
+  email?: string;
+  nif?: string;
   password: string;
 }
 
@@ -27,7 +30,7 @@ export class LoginUser {
   async execute(
     input: LoginUserInput,
   ): Promise<{ tokens: SessionTokens; user: PublicUser }> {
-    const user = await this.users.findByEmail(input.email);
+    const user = await this.findUser(input);
     const valid = await this.hasher.compare(
       input.password,
       user?.passwordHash ?? null,
@@ -48,5 +51,14 @@ export class LoginUser {
       tokens: { accessToken, refreshToken },
       user: toPublicUser(user),
     };
+  }
+
+  private async findUser({
+    email,
+    nif,
+  }: LoginUserInput): Promise<UserEntity | null> {
+    if (email !== undefined) return this.users.findByEmail(email);
+    if (nif !== undefined) return this.users.findByNif(nif);
+    return null;
   }
 }

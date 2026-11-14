@@ -55,6 +55,69 @@ describe('Auth (e2e)', () => {
     await http.get('/v1/auth/me').expect(401);
   });
 
+  describe('login por NIF', () => {
+    const provider = {
+      fullName: 'Paulo Barbeiro',
+      nif: '123456789',
+      email: 'paulo@exemplo.com',
+      password: 'senha-forte-123',
+      role: 'PROVIDER',
+    };
+
+    it('o prestador entra com o NIF e a senha, em minúsculas ou não', async () => {
+      const http = request.agent(app.getHttpServer());
+      await http.post('/v1/auth/register').send(provider).expect(201);
+
+      const login = await http
+        .post('/v1/auth/login')
+        .send({ nif: ' 123456789 ', password: provider.password })
+        .expect(200);
+
+      expect(login.body).toMatchObject({
+        email: provider.email,
+        role: 'PROVIDER',
+      });
+      expect(login.headers['set-cookie']).toBeDefined();
+      await http.get('/v1/auth/me').expect(200);
+    });
+
+    it('recusa a senha errada e um NIF que não existe, com o mesmo 401', async () => {
+      const http = request.agent(app.getHttpServer());
+      await http.post('/v1/auth/register').send(provider).expect(201);
+
+      const wrongPassword = await http
+        .post('/v1/auth/login')
+        .send({ nif: provider.nif, password: 'errada-errada' })
+        .expect(401);
+      const unknownNif = await http
+        .post('/v1/auth/login')
+        .send({ nif: '000000000', password: provider.password })
+        .expect(401);
+
+      expect(unknownNif.body).toEqual(wrongPassword.body);
+    });
+
+    it('um cliente não tem NIF: só entra com o e-mail', async () => {
+      const http = request.agent(app.getHttpServer());
+      await http.post('/v1/auth/register').send(body).expect(201);
+
+      await http
+        .post('/v1/auth/login')
+        .send({ nif: '123456789', password: body.password })
+        .expect(401);
+    });
+
+    it('recusa e-mail e NIF no mesmo pedido', () =>
+      request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({
+          email: provider.email,
+          nif: provider.nif,
+          password: provider.password,
+        })
+        .expect(400));
+  });
+
   it('recupera a senha: forgot-password sempre 202 e reset muda a senha', async () => {
     const http = request.agent(app.getHttpServer());
     await http.post('/v1/auth/register').send(body).expect(201);

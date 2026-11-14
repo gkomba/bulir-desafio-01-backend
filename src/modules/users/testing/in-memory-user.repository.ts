@@ -13,6 +13,10 @@ export class InMemoryUserRepository extends UserRepository {
     return this.items.find((u) => u.email === email) ?? null;
   }
 
+  async findByNif(nif: string): Promise<UserEntity | null> {
+    return this.items.find((u) => u.nif === nif) ?? null;
+  }
+
   async existsByEmailOrNif(
     email: string,
     nif: string | null,
