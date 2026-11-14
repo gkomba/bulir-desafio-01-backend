@@ -1,18 +1,8 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { configureApp } from '../src/app.setup.js';
-import { MailSender } from '../src/modules/auth/domain/mail-sender.js';
-import { PasswordResetRepository } from '../src/modules/auth/domain/password-reset.repository.js';
-import { RefreshTokenRepository } from '../src/modules/auth/domain/refresh-token.repository.js';
 import { FakeMailSender } from '../src/modules/auth/testing/fake-mail-sender.js';
-import { InMemoryPasswordResetRepository } from '../src/modules/auth/testing/in-memory-password-reset.repository.js';
-import { InMemoryRefreshTokenRepository } from '../src/modules/auth/testing/in-memory-refresh-token.repository.js';
-import { UserRepository } from '../src/modules/users/domain/user.repository.js';
-import { InMemoryUserRepository } from '../src/modules/users/testing/in-memory-user.repository.js';
-import { PrismaService } from '../src/shared/database/prisma.service.js';
+import { createTestApp } from './support/create-test-app.js';
 
 const body = {
   fullName: 'Ana Silva',
@@ -27,27 +17,7 @@ describe('Auth (e2e)', () => {
   let mail: FakeMailSender;
 
   beforeEach(async () => {
-    process.env.JWT_SECRET = 'e2e-secret';
-    process.env.DATABASE_URL = 'postgresql://unused';
-    process.env.FRONTEND_URL = 'http://front.test';
-    process.env.RESEND_API_KEY = 're_unused';
-    const users = new InMemoryUserRepository();
-    mail = new FakeMailSender();
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(PrismaService)
-      .useValue({})
-      .overrideProvider(UserRepository)
-      .useValue(users)
-      .overrideProvider(PasswordResetRepository)
-      .useValue(new InMemoryPasswordResetRepository(users))
-      .overrideProvider(RefreshTokenRepository)
-      .useValue(new InMemoryRefreshTokenRepository())
-      .overrideProvider(MailSender)
-      .useValue(mail)
-      .compile();
-    app = moduleRef.createNestApplication();
-    configureApp(app);
-    await app.init();
+    ({ app, mail } = await createTestApp());
   });
 
   afterEach(async () => {
