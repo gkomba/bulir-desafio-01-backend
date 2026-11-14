@@ -10,6 +10,8 @@ export const MAX_BALANCE_CENTS = 5_000_000_000;
 export abstract class UserRepository {
   abstract findById(id: string): Promise<UserEntity | null>;
   abstract findByEmail(email: string): Promise<UserEntity | null>;
+  /** Só os prestadores têm NIF. */
+  abstract findByNif(nif: string): Promise<UserEntity | null>;
   /** Sem NIF (clientes), só compara o e-mail. */
   abstract existsByEmailOrNif(
     email: string,
