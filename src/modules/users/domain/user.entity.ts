@@ -3,7 +3,8 @@ import type { Role } from './role.enum.js';
 export interface UserEntity {
   id: string;
   fullName: string;
-  nif: string;
+  /** Só os prestadores têm NIF. */
+  nif: string | null;
   email: string;
   passwordHash: string;
   role: Role;

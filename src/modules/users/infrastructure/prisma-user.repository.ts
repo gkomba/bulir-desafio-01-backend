@@ -17,9 +17,12 @@ export class PrismaUserRepository extends UserRepository {
     return this.prisma.user.findUnique({ where: { email } });
   }
 
-  async existsByEmailOrNif(email: string, nif: string): Promise<boolean> {
+  async existsByEmailOrNif(
+    email: string,
+    nif: string | null,
+  ): Promise<boolean> {
     const found = await this.prisma.user.findFirst({
-      where: { OR: [{ email }, { nif }] },
+      where: { OR: [{ email }, ...(nif ? [{ nif }] : [])] },
       select: { id: true },
     });
     return found !== null;
