@@ -7,7 +7,7 @@ API RESTful para uma plataforma onde **clientes** reservam **serviços** de **pr
 
 ## Funcionalidades
 
-- Registo de utilizadores (Cliente ou Prestador) com NIF e e-mail únicos.
+- Registo de utilizadores (Cliente ou Prestador) com e-mail único. O **NIF é só dos prestadores** (obrigatório e único): o cliente regista-se com nome completo, e-mail e senha.
 - Autenticação com JWT: access token de 15 minutos e refresh token de 30 dias, ambos em cookies http-only.
 - Recuperação de senha por e-mail (Resend).
 - Prestadores gerem os seus serviços (criar, listar, alterar, remover).
@@ -92,7 +92,7 @@ Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas,
 
 | Método e rota                                 | Quem                 | Descrição                                                          |
 | --------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
-| `POST /auth/register`                         | público              | Regista um utilizador.                                             |
+| `POST /auth/register`                         | público              | Regista um utilizador. Prestadores enviam também o `nif`; clientes não. |
 | `POST /auth/login`                            | público              | Autentica e define os cookies.                                     |
 | `POST /auth/refresh`                          | cookie de refresh    | Roda o refresh token e emite novos cookies.                        |
 | `POST /auth/logout`                           | público              | Revoga o refresh token e limpa os cookies.                         |
@@ -122,7 +122,7 @@ curl -s -c p.jar -H "$J" $B/auth/login -d '{"email":"p@exemplo.com","password":"
 curl -s -b p.jar -H "$J" $B/services -d '{"name":"Corte de cabelo","description":"Corte masculino","priceCents":10000}'
 
 # Cliente: registar, entrar, carregar saldo e reservar
-curl -s -H "$J" $B/auth/register -d '{"fullName":"Carla Cliente","nif":"222222222","email":"c@exemplo.com","password":"senha-forte-123","role":"CLIENT"}'
+curl -s -H "$J" $B/auth/register -d '{"fullName":"Carla Cliente","email":"c@exemplo.com","password":"senha-forte-123","role":"CLIENT"}'
 curl -s -c c.jar -H "$J" $B/auth/login -d '{"email":"c@exemplo.com","password":"senha-forte-123"}'
 curl -s -b c.jar -H "$J" $B/payments -d '{"amountCents":50000,"method":"CARD"}'   # simulador: aprova e credita
 curl -s -b c.jar -H "$J" $B/bookings -d '{"serviceId":"<id do serviço>","scheduledAt":"2026-12-01T10:00:00Z"}'
@@ -137,7 +137,7 @@ Os valores monetários são sempre **inteiros em cêntimos** (`priceCents`, `bal
 | Código | Quando                                                                                                                                          |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | 202    | Pedido aceite mas ainda sem resultado (por exemplo, repetir uma `Idempotency-Key` cujo pagamento ainda está em curso), ou recuperação de senha. |
-| 400    | Corpo, parâmetros ou query inválidos, campos desconhecidos, data no passado.                                                                    |
+| 400    | Corpo, parâmetros ou query inválidos, campos desconhecidos, data no passado, prestador sem NIF ou cliente com NIF. |
 | 401    | Sem sessão, token inválido ou expirado, credenciais erradas.                                                                                    |
 | 402    | Pagamento recusado pelo simulador. O corpo traz o pagamento com `status: FAILED` e o motivo.                                                    |
 | 403    | Perfil sem permissão (por exemplo, um cliente a criar um serviço) ou prestador que não é o dono.                                                |
