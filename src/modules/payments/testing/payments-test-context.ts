@@ -30,7 +30,7 @@ export function createPaymentsContext(
     counter += 1;
     const user = await users.create({
       fullName: `Cliente ${counter}`,
-      nif: String(100000000 + counter),
+      nif: null,
       email: `c${counter}@exemplo.com`,
       passwordHash: 'hash',
       role: Role.CLIENT,

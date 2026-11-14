@@ -3,6 +3,7 @@ import {
   AuthDomainError,
   EmailOrNifAlreadyRegisteredError,
   InvalidCredentialsError,
+  InvalidNifForRoleError,
   InvalidResetTokenError,
   InvalidSessionError,
   UserNotFoundError,
@@ -18,6 +19,8 @@ describe('AuthExceptionFilter', () => {
     [new InvalidCredentialsError(), 401],
     [new InvalidSessionError(), 401],
     [new InvalidResetTokenError(), 400],
+    [new InvalidNifForRoleError('CLIENT'), 400],
+    [new InvalidNifForRoleError('PROVIDER'), 400],
     [new UserNotFoundError(), 404],
   ])('traduz %s para HTTP %i', (error, status) => {
     const http: HttpException = toHttpException(error);

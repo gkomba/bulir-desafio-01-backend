@@ -25,7 +25,7 @@ export function createBookingsContext() {
     counter += 1;
     const user = await users.create({
       fullName: `Utilizador ${counter}`,
-      nif: String(100000000 + counter),
+      nif: role === Role.PROVIDER ? String(100000000 + counter) : null,
       email: `u${counter}@exemplo.com`,
       passwordHash: 'hash',
       role,

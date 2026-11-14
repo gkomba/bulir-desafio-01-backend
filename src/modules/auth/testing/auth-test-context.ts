@@ -76,12 +76,21 @@ export function createAuthContext() {
 
 export type AuthContext = ReturnType<typeof createAuthContext>;
 
+/** Cliente: nome, e-mail e senha, sem NIF. */
 export const validRegistration = {
   fullName: 'Ana Silva',
-  nif: '123456789',
   email: 'ana@exemplo.com',
   password: 'senha-forte-123',
   role: 'CLIENT',
+} as const;
+
+/** Prestador: o NIF é obrigatório. */
+export const validProviderRegistration = {
+  fullName: 'Paulo Barbeiro',
+  nif: '123456789',
+  email: 'paulo@exemplo.com',
+  password: 'senha-forte-123',
+  role: 'PROVIDER',
 } as const;
 
 export const tokenFromMail = (ctx: AuthContext): string =>

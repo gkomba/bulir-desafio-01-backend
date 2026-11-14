@@ -35,7 +35,7 @@ describe.skipIf(!url)('Pagamentos com Postgres real (concorrência)', () => {
     const id = randomUUID();
     const user = await new PrismaUserRepository(prisma).create({
       fullName: `Teste ${id}`,
-      nif: id.replace(/-/g, '').slice(0, 14),
+      nif: null,
       email: `${id}@int.test`,
       passwordHash: 'hash',
       role: 'CLIENT',

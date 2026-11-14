@@ -36,7 +36,7 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
     const id = randomUUID();
     const user = await users.create({
       fullName: `Teste ${id}`,
-      nif: id.replace(/-/g, '').slice(0, 14),
+      nif: role === 'PROVIDER' ? id.replace(/-/g, '').slice(0, 14) : null,
       email: `${id}@int.test`,
       passwordHash: 'hash',
       role,

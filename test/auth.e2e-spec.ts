@@ -6,7 +6,6 @@ import { createTestApp } from './support/create-test-app.js';
 
 const body = {
   fullName: 'Ana Silva',
-  nif: '123456789',
   email: 'ana@exemplo.com',
   password: 'senha-forte-123',
   role: 'CLIENT',
@@ -214,5 +213,68 @@ describe('Auth (e2e)', () => {
         .get('/v1/auth/me')
         .set('Cookie', 'access_token=abc.def.ghi')
         .expect(401));
+  });
+
+  describe('registo e NIF', () => {
+    const provider = {
+      fullName: 'Paulo Barbeiro',
+      nif: '123456789',
+      email: 'paulo@exemplo.com',
+      password: 'senha-forte-123',
+      role: 'PROVIDER',
+    };
+    const register = (payload: object) =>
+      request(app.getHttpServer()).post('/v1/auth/register').send(payload);
+
+    it('o cliente regista-se só com nome, e-mail e senha e fica sem NIF', async () => {
+      const res = await register(body).expect(201);
+      expect(res.body).toMatchObject({
+        email: body.email,
+        role: 'CLIENT',
+        nif: null,
+      });
+    });
+
+    it('vários clientes sem NIF não colidem entre si', async () => {
+      await register(body).expect(201);
+      await register({ ...body, email: 'outra@exemplo.com' }).expect(201);
+    });
+
+    it('um cliente com NIF é rejeitado', async () => {
+      const res = await register({ ...body, nif: '123456789' }).expect(400);
+      expect(res.body.message).toBe('Clientes não têm NIF');
+    });
+
+    it('o prestador regista-se com NIF', async () => {
+      const res = await register(provider).expect(201);
+      expect(res.body).toMatchObject({ role: 'PROVIDER', nif: '123456789' });
+    });
+
+    it('um prestador sem NIF é rejeitado', async () => {
+      const { nif: _omit, ...withoutNif } = provider;
+      const res = await register(withoutNif).expect(400);
+      expect(res.body.message).toBe('O NIF é obrigatório para prestadores');
+    });
+
+    it('um NIF com formato inválido é rejeitado', async () => {
+      await register({ ...provider, nif: '123' }).expect(400);
+      await register({ ...provider, nif: '' }).expect(400);
+    });
+
+    it('NIF duplicado entre prestadores devolve 409, e e-mail duplicado também', async () => {
+      await register(provider).expect(201);
+      await register({ ...provider, email: 'outro@exemplo.com' }).expect(409);
+      await register({ ...provider, nif: '987654321' }).expect(409);
+    });
+
+    it('o cliente entra e vê o perfil sem NIF', async () => {
+      const http = request.agent(app.getHttpServer());
+      await http.post('/v1/auth/register').send(body).expect(201);
+      await http
+        .post('/v1/auth/login')
+        .send({ email: body.email, password: body.password })
+        .expect(200);
+      expect((await http.get('/v1/auth/me').expect(200)).body.nif).toBeNull();
+    });
   });
 });
