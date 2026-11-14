@@ -21,8 +21,8 @@ import type { PublicUser } from '../application/public-user.js';
 import { RefreshSession } from '../application/refresh-session.use-case.js';
 import { RegisterUser } from '../application/register-user.use-case.js';
 import { ResetPassword } from '../application/reset-password.use-case.js';
-import { AuthExceptionFilter } from './auth-exception.filter.js';
 import type { SessionTokens } from '../domain/auth-user.js';
+import { AuthExceptionFilter } from './auth-exception.filter.js';
 import {
   ACCESS_COOKIE_NAME,
   CLIENT_TYPE_HEADER,
