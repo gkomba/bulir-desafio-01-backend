@@ -41,12 +41,12 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  passwordResets PasswordResetToken[]
-  refreshTokens  RefreshToken[]
-  services       Service[]
-  payments       Payment[]
-  clientBookings   Booking[] @relation("ClientBookings")
-  providerBookings Booking[] @relation("ProviderBookings")
+  passwordResets   PasswordResetToken[]
+  refreshTokens    RefreshToken[]
+  services         Service[]
+  payments         Payment[]
+  clientBookings   Booking[]            @relation("ClientBookings")
+  providerBookings Booking[]            @relation("ProviderBookings")
 
   @@map("users")
 }
@@ -97,20 +97,20 @@ model Service {
 }
 
 model Booking {
-  id          String        @id @default(uuid())
-  clientId    String
-  providerId  String
-  serviceId   String
+  id             String        @id @default(uuid())
+  clientId       String
+  providerId     String
+  serviceId      String
   // Instantâneo do serviço no momento da reserva.
-  serviceName String
-  priceCents  Int
-  status      BookingStatus @default(CONFIRMED)
-  scheduledAt DateTime
-  cancelledAt DateTime?
-  completedAt DateTime?
+  serviceName    String
+  priceCents     Int
+  status         BookingStatus @default(CONFIRMED)
+  scheduledAt    DateTime
+  cancelledAt    DateTime?
+  completedAt    DateTime?
   idempotencyKey String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   client   User    @relation("ClientBookings", fields: [clientId], references: [id])
   provider User    @relation("ProviderBookings", fields: [providerId], references: [id])
