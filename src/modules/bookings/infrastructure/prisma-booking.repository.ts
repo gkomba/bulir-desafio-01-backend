@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type { BookingEntity, NewBooking } from '../domain/booking.entity.js';
 import {
@@ -17,6 +18,15 @@ export class PrismaBookingRepository extends BookingRepository {
 
   findById(id: string): Promise<BookingEntity | null> {
     return this.prisma.booking.findUnique({ where: { id } });
+  }
+
+  findByIdempotencyKey(
+    clientId: string,
+    key: string,
+  ): Promise<BookingEntity | null> {
+    return this.prisma.booking.findFirst({
+      where: { clientId, idempotencyKey: key },
+    });
   }
 
   async list({
@@ -43,23 +53,37 @@ export class PrismaBookingRepository extends BookingRepository {
     return { items, total, page, pageSize };
   }
 
-  place(data: NewBooking): Promise<PlaceResult> {
-    return this.prisma.$transaction(async (tx) => {
-      // O débito é condicional ao saldo: dois pedidos simultâneos nunca
-      // gastam o mesmo dinheiro, e o saldo nunca fica negativo.
-      const debited = await tx.user.updateMany({
-        where: { id: data.clientId, balanceCents: { gte: data.priceCents } },
-        data: { balanceCents: { decrement: data.priceCents } },
-      });
-      if (debited.count === 0) return { status: 'insufficient_balance' };
+  async place(data: NewBooking): Promise<PlaceResult> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // O débito é condicional ao saldo: dois pedidos simultâneos nunca
+        // gastam o mesmo dinheiro, e o saldo nunca fica negativo.
+        const debited = await tx.user.updateMany({
+          where: { id: data.clientId, balanceCents: { gte: data.priceCents } },
+          data: { balanceCents: { decrement: data.priceCents } },
+        });
+        if (debited.count === 0) return { status: 'insufficient_balance' };
 
-      await tx.user.update({
-        where: { id: data.providerId },
-        data: { balanceCents: { increment: data.priceCents } },
+        await tx.user.update({
+          where: { id: data.providerId },
+          data: { balanceCents: { increment: data.priceCents } },
+        });
+        const booking = await tx.booking.create({ data });
+        return { status: 'placed', booking };
       });
-      const booking = await tx.booking.create({ data });
-      return { status: 'placed', booking };
-    });
+    } catch (error) {
+      const duplicate =
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' &&
+        data.idempotencyKey;
+      if (!duplicate) throw error;
+      // Outro pedido com a mesma chave ganhou a corrida. A transação deste foi
+      // revertida, por isso o débito e o crédito feitos acima já não existem.
+      const booking = await this.prisma.booking.findFirstOrThrow({
+        where: { clientId: data.clientId, idempotencyKey: data.idempotencyKey },
+      });
+      return { status: 'replayed', booking };
+    }
   }
 
   cancel(id: string, now: Date): Promise<TransitionResult> {

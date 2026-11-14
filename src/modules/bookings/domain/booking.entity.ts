@@ -18,6 +18,7 @@ export interface BookingEntity {
   scheduledAt: Date;
   cancelledAt: Date | null;
   completedAt: Date | null;
+  idempotencyKey: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,4 +30,5 @@ export interface NewBooking {
   serviceName: string;
   priceCents: number;
   scheduledAt: Date;
+  idempotencyKey: string | null;
 }

@@ -23,6 +23,8 @@ export interface BookingPage {
 
 export type PlaceResult =
   | { status: 'placed'; booking: BookingEntity }
+  /** A Idempotency-Key já tinha criado esta reserva: nada foi cobrado de novo. */
+  | { status: 'replayed'; booking: BookingEntity }
   | { status: 'insufficient_balance' };
 
 export type TransitionResult =
@@ -36,9 +38,17 @@ export type TransitionResult =
  */
 export abstract class BookingRepository {
   abstract findById(id: string): Promise<BookingEntity | null>;
+  abstract findByIdempotencyKey(
+    clientId: string,
+    key: string,
+  ): Promise<BookingEntity | null>;
   abstract list(query: ListBookingsQuery): Promise<BookingPage>;
 
-  /** Debita o cliente (se tiver saldo), credita o prestador e cria a reserva. */
+  /**
+   * Debita o cliente (se tiver saldo), credita o prestador e cria a reserva.
+   * Com a mesma Idempotency-Key (mesmo em pedidos simultâneos) só uma reserva
+   * é criada e cobrada: as outras chamadas recebem `replayed`.
+   */
   abstract place(data: NewBooking): Promise<PlaceResult>;
 
   /** Marca como CANCELLED e devolve o valor ao cliente, retirando-o ao prestador. */

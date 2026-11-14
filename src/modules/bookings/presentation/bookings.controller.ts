@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -9,13 +10,21 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseFilters,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCookieAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
 import { ACCESS_COOKIE_NAME } from '../../auth/presentation/auth.constants.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import { User } from '../../auth/presentation/decorators/user.decorator.js';
+import { parseIdempotencyKey } from '../../../shared/http/idempotency-key.js';
 import { Role } from '../../users/domain/role.enum.js';
 import { CancelBooking } from '../application/cancel-booking.use-case.js';
 import { CompleteBooking } from '../application/complete-booking.use-case.js';
@@ -23,8 +32,7 @@ import { GetBooking } from '../application/get-booking.use-case.js';
 import { ListBookings } from '../application/list-bookings.use-case.js';
 import { PlaceBooking } from '../application/place-booking.use-case.js';
 import { RescheduleBooking } from '../application/reschedule-booking.use-case.js';
-import type { BookingEntity } from '../domain/booking.entity.js';
-import type { BookingPage } from '../domain/booking.repository.js';
+import { type BookingResponse, toBookingResponse } from './booking.response.js';
 import { BookingsExceptionFilter } from './bookings-exception.filter.js';
 import { ListBookingsQueryDto } from './dto/list-bookings.query.js';
 import { PlaceBookingDto } from './dto/place-booking.dto.js';
@@ -44,65 +52,80 @@ export class BookingsController {
     private readonly listBookings: ListBookings,
   ) {}
 
+  @ApiOperation({
+    summary: 'Cria uma reserva e move o saldo',
+    description:
+      'Com `Idempotency-Key`, repetir o pedido devolve a mesma reserva (200, com `Idempotent-Replayed: true`) sem cobrar outra vez. A mesma chave com outro serviço ou data devolve 409.',
+  })
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @Roles(Role.CLIENT)
   @Post()
-  place(
+  async place(
     @User('id') clientId: string,
     @Body() dto: PlaceBookingDto,
-  ): Promise<BookingEntity> {
-    return this.placeBooking.execute(clientId, {
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<BookingResponse> {
+    const { booking, replayed } = await this.placeBooking.execute(clientId, {
       serviceId: dto.serviceId,
       scheduledAt: new Date(dto.scheduledAt),
+      idempotencyKey: parseIdempotencyKey(idempotencyKey),
     });
+    if (replayed) {
+      res.status(HttpStatus.OK).setHeader('Idempotent-Replayed', 'true');
+    }
+    return toBookingResponse(booking);
   }
 
   @Get()
-  list(
-    @User() actor: AuthUser,
-    @Query() query: ListBookingsQueryDto,
-  ): Promise<BookingPage> {
-    return this.listBookings.execute(actor, query);
+  async list(@User() actor: AuthUser, @Query() query: ListBookingsQueryDto) {
+    const page = await this.listBookings.execute(actor, query);
+    return { ...page, items: page.items.map(toBookingResponse) };
   }
 
   @Get(':id')
-  get(
+  async get(
     @User() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<BookingEntity> {
-    return this.getBooking.execute(actor, id);
+  ): Promise<BookingResponse> {
+    return toBookingResponse(await this.getBooking.execute(actor, id));
   }
 
   @Roles(Role.CLIENT)
   @Patch(':id')
-  reschedule(
+  async reschedule(
     @User('id') clientId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RescheduleBookingDto,
-  ): Promise<BookingEntity> {
-    return this.rescheduleBooking.execute(
-      clientId,
-      id,
-      new Date(dto.scheduledAt),
+  ): Promise<BookingResponse> {
+    return toBookingResponse(
+      await this.rescheduleBooking.execute(
+        clientId,
+        id,
+        new Date(dto.scheduledAt),
+      ),
     );
   }
 
   @Roles(Role.CLIENT)
   @HttpCode(HttpStatus.OK)
   @Post(':id/cancel')
-  cancel(
+  async cancel(
     @User('id') clientId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<BookingEntity> {
-    return this.cancelBooking.execute(clientId, id);
+  ): Promise<BookingResponse> {
+    return toBookingResponse(await this.cancelBooking.execute(clientId, id));
   }
 
   @Roles(Role.PROVIDER)
   @HttpCode(HttpStatus.OK)
   @Post(':id/complete')
-  complete(
+  async complete(
     @User('id') providerId: string,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<BookingEntity> {
-    return this.completeBooking.execute(providerId, id);
+  ): Promise<BookingResponse> {
+    return toBookingResponse(
+      await this.completeBooking.execute(providerId, id),
+    );
   }
 }
