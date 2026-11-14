@@ -7,6 +7,8 @@ export interface UserEntity {
   email: string;
   passwordHash: string;
   role: Role;
+  /** Saldo em cêntimos. Nunca negativo. */
+  balanceCents: number;
 }
 
-export type NewUser = Omit<UserEntity, 'id'>;
+export type NewUser = Omit<UserEntity, 'id' | 'balanceCents'>;
