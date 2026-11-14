@@ -104,7 +104,7 @@ Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas,
 | `POST /services`                              | prestador            | Cria um serviço.                                                   |
 | `GET /services`, `GET /services/:id`          | autenticado          | Lista (paginada, filtro `providerId`) e consulta.                  |
 | `PATCH /services/:id`, `DELETE /services/:id` | prestador dono       | Altera e remove.                                                   |
-| `POST /bookings`                              | cliente              | Cria uma reserva e move o saldo.                                   |
+| `POST /bookings`                              | cliente              | Cria uma reserva e move o saldo. Aceita `Idempotency-Key`.         |
 | `GET /bookings`, `GET /bookings/:id`          | autenticado          | Histórico (filtro `status`, paginado) e detalhe.                   |
 | `PATCH /bookings/:id`                         | cliente dono         | Reagenda uma reserva ativa.                                        |
 | `POST /bookings/:id/cancel`                   | cliente dono         | Cancela e devolve o valor.                                         |
@@ -177,6 +177,7 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 ## Regras de negócio e integridade
 
 - **Criar reserva:** só clientes. Numa transação, debita o cliente com `UPDATE ... WHERE balanceCents >= preço`, credita o prestador e grava a reserva. O débito condicional impede que pedidos simultâneos gastem o mesmo saldo.
+- **Idempotência:** com o cabeçalho `Idempotency-Key` (1 a 64 caracteres `A-Za-z0-9_-`), repetir o `POST /bookings` devolve a mesma reserva (200, com `Idempotent-Replayed: true`) e não cobra outra vez, mesmo que o saldo já não chegue ou a data já tenha passado. A mesma chave com outro serviço ou outra data devolve 409. Um pedido recusado por falta de saldo não gasta a chave. Pedidos simultâneos com a mesma chave criam uma única reserva: os outros revertem o débito que tinham feito. Depois de reagendar, repetir o pedido original com a data antiga devolve 409.
 - **Cancelar:** só o cliente dono, com a reserva ativa. Devolve o valor ao cliente e retira-o ao prestador. A transição `CONFIRMED` para `CANCELLED` só acontece uma vez, por isso o valor nunca é devolvido em duplicado.
 - **Concluir:** só o prestador do serviço. Não mexe em saldos, porque o pagamento acontece na reserva.
 - **Reagendar:** só o cliente dono, com a reserva ativa e para uma data futura.
@@ -228,7 +229,7 @@ npm run test:int      # integração e concorrência com um Postgres real
 
 - **Unitários:** um spec por caso de uso, mais DTOs, guards, decorator, cookies, filtros e infraestrutura.
 - **e2e:** permissões, cookies, expiração de tokens, histórico e regras de saldo, sem base de dados.
-- **Integração (`test:int`):** corre contra um Postgres real e prova a atomicidade do saldo, por exemplo 10 reservas em paralelo com saldo para uma, cancelamentos simultâneos e 10 pagamentos em paralelo com a mesma `Idempotency-Key`. Fica ignorado se não houver `DATABASE_URL`, e não corre no `test:ci`:
+- **Integração (`test:int`):** corre contra um Postgres real e prova a atomicidade do saldo, por exemplo 10 reservas em paralelo com saldo para uma, cancelamentos simultâneos e 10 pedidos em paralelo com a mesma `Idempotency-Key`, em reservas e em pagamentos. Fica ignorado se não houver `DATABASE_URL`, e não corre no `test:ci`:
 
   ```bash
   docker compose up -d db
@@ -259,7 +260,7 @@ A ordem é: Postgres saudável, depois `migrate` (`prisma migrate deploy`) e, s�
 
 - **PostgreSQL em vez de NoSQL:** as reservas precisam de transações ACID e de restrições de integridade.
 - **Pagamentos simulados:** o desafio não diz como o cliente obtém saldo, por isso há um simulador. Está atrás da porta `PaymentGateway`: para cobrar a sério troca-se só a implementação em `payments/infrastructure`, sem tocar nas regras de negócio.
-- **Sem idempotência nas reservas:** dois `POST /bookings` iguais criam duas reservas. Nos pagamentos já existe `Idempotency-Key`.
+- **Idempotência:** existe nas reservas e nos pagamentos (`Idempotency-Key`, opcional). As restantes operações são naturalmente seguras a repetir: cancelar e concluir devolvem 409 se já foram feitos.
 - **Saldo do prestador sem teto:** só estouraria o inteiro de 32 bits com cerca de 21 milhões de kwanzas acumulados.
 - **Sem health check:** a API não expõe `/health`, por isso o Compose de produção não define healthcheck para ela.
 
