@@ -12,6 +12,18 @@ enum Role {
   PROVIDER
 }
 
+enum PaymentMethod {
+  CARD
+  MULTICAXA_EXPRESS
+  BANK_REFERENCE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
 enum BookingStatus {
   CONFIRMED
   COMPLETED
@@ -32,6 +44,7 @@ model User {
   passwordResets PasswordResetToken[]
   refreshTokens  RefreshToken[]
   services       Service[]
+  payments       Payment[]
   clientBookings   Booking[] @relation("ClientBookings")
   providerBookings Booking[] @relation("ProviderBookings")
 
@@ -106,4 +119,25 @@ model Booking {
   @@index([providerId, createdAt])
   @@index([serviceId])
   @@map("bookings")
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  userId           String
+  amountCents      Int
+  method           PaymentMethod
+  status           PaymentStatus @default(PENDING)
+  failureReason    String?
+  gatewayReference String?
+  idempotencyKey   String?
+  settledAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  // Repetir o mesmo pedido com a mesma chave nunca cria um segundo pagamento.
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@map("payments")
 }
