@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type { NewUser, UserEntity } from '../domain/user.entity.js';
-import { UserRepository } from '../domain/user.repository.js';
+import {
+  MAX_BALANCE_CENTS,
+  UserRepository,
+} from '../domain/user.repository.js';
 
 @Injectable()
 export class PrismaUserRepository extends UserRepository {
@@ -27,5 +30,22 @@ export class PrismaUserRepository extends UserRepository {
 
   create(data: NewUser): Promise<UserEntity> {
     return this.prisma.user.create({ data });
+  }
+
+  async deposit(userId: string, amountCents: number): Promise<number | null> {
+    // Condicional e atómico: dois depósitos simultâneos nunca passam do limite.
+    const updated = await this.prisma.user.updateMany({
+      where: {
+        id: userId,
+        balanceCents: { lte: MAX_BALANCE_CENTS - amountCents },
+      },
+      data: { balanceCents: { increment: amountCents } },
+    });
+    if (updated.count === 0) return null;
+    const { balanceCents } = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { balanceCents: true },
+    });
+    return balanceCents;
   }
 }
