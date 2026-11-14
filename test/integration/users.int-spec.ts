@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
+import { MAX_BALANCE_CENTS } from '../../src/modules/users/domain/user.repository.js';
 import { PrismaUserRepository } from '../../src/modules/users/infrastructure/prisma-user.repository.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 
@@ -82,5 +83,46 @@ describe.skipIf(!url)('Utilizadores e NIF com Postgres real', () => {
     expect(await users.existsByEmailOrNif('novo@int.test', uniqueNif())).toBe(
       false,
     );
+  });
+
+  describe('saldo em BIGINT (teto de 50 000 000,00 Kz)', () => {
+    it('guarda e lê saldos acima de 2^31 cêntimos sem perder precisão', async () => {
+      const user = await users.create(draft('CLIENT', null));
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { balanceCents: MAX_BALANCE_CENTS },
+      });
+
+      const found = await users.findById(user.id);
+      expect(found!.balanceCents).toBe(5_000_000_000);
+      expect(typeof found!.balanceCents).toBe('number');
+      expect((await users.findByEmail(user.email))!.balanceCents).toBe(
+        5_000_000_000,
+      );
+    });
+
+    it('o saldo lido é serializável em JSON (um bigint não seria)', async () => {
+      const user = await users.create(draft('CLIENT', null));
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { balanceCents: 4_999_999_999 },
+      });
+      const found = await users.findById(user.id);
+      expect(JSON.parse(JSON.stringify(found)).balanceCents).toBe(
+        4_999_999_999,
+      );
+    });
+
+    it('um utilizador novo começa com saldo 0 (number)', async () => {
+      const user = await users.create(draft('CLIENT', null));
+      expect(user.balanceCents).toBe(0);
+    });
+
+    it('a base de dados continua a recusar saldo negativo', async () => {
+      const user = await users.create(draft('CLIENT', null));
+      await expect(
+        prisma.$executeRaw`UPDATE users SET "balanceCents" = -1 WHERE id = ${user.id}`,
+      ).rejects.toThrow();
+    });
   });
 });

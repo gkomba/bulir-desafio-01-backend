@@ -6,6 +6,7 @@ import {
   IdempotencyKeyReusedError,
   InsufficientBalanceError,
   InvalidScheduleError,
+  ProviderBalanceLimitError,
 } from '../domain/bookings.errors.js';
 import {
   BookingsExceptionFilter,
@@ -17,6 +18,7 @@ describe('BookingsExceptionFilter', () => {
     [new BookableServiceNotFoundError(), 404],
     [new BookingNotFoundError(), 404],
     [new InsufficientBalanceError(), 422],
+    [new ProviderBalanceLimitError(), 422],
     [new BookingNotActiveError(), 409],
     [new InvalidScheduleError(), 400],
     [new IdempotencyKeyReusedError(), 409],

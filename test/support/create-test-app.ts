@@ -26,6 +26,8 @@ export interface TestApp {
   app: INestApplication<App>;
   mail: FakeMailSender;
   database: FakeDatabasePing;
+  /** Permite pôr o saldo de um utilizador num valor exato (por exemplo, perto do teto). */
+  users: InMemoryUserRepository;
 }
 
 /** Sobe a aplicação inteira com repositórios em memória, sem base de dados. */
@@ -62,7 +64,7 @@ export async function createTestApp(): Promise<TestApp> {
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);
   await app.init();
-  return { app, mail, database };
+  return { app, mail, database, users };
 }
 
 let counter = 0;

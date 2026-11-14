@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { MAX_BALANCE_CENTS } from '../../users/domain/user.repository.js';
 import type { InMemoryUserRepository } from '../../users/testing/in-memory-user.repository.js';
 import type { BookingEntity, NewBooking } from '../domain/booking.entity.js';
 import {
@@ -66,6 +67,12 @@ export class InMemoryBookingRepository extends BookingRepository {
     }
     if ((await this.users.balanceOf(data.clientId)) < data.priceCents) {
       return { status: 'insufficient_balance' };
+    }
+    if (
+      (await this.users.balanceOf(data.providerId)) >
+      MAX_BALANCE_CENTS - data.priceCents
+    ) {
+      return { status: 'provider_balance_limit' };
     }
     await this.users.adjustBalance(data.clientId, -data.priceCents);
     await this.users.adjustBalance(data.providerId, data.priceCents);

@@ -1,15 +1,18 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { MAX_BALANCE_CENTS } from '../src/modules/users/domain/user.repository.js';
+import type { InMemoryUserRepository } from '../src/modules/users/testing/in-memory-user.repository.js';
 import { createTestApp, signUp } from './support/create-test-app.js';
 
 const pay = { amountCents: 10_000, method: 'CARD' };
 
 describe('Simulador de pagamentos (e2e)', () => {
   let app: INestApplication<App>;
+  let users: InMemoryUserRepository;
 
   beforeEach(async () => {
-    ({ app } = await createTestApp());
+    ({ app, users } = await createTestApp());
   });
 
   afterEach(async () => {
@@ -271,5 +274,35 @@ describe('Simulador de pagamentos (e2e)', () => {
     await book().expect(201);
     expect(await balanceOf(client)).toBe(3_000);
     expect(await balanceOf(provider)).toBe(7_000);
+  });
+
+  describe('teto de saldo (50 000 000,00 Kz)', () => {
+    it('chega exatamente ao teto, mas não passa: o seguinte fica FAILED', async () => {
+      const client = await signUp(app, 'CLIENT');
+      await users.setBalance(client.id, MAX_BALANCE_CENTS - 10_000);
+
+      await client.http.post('/v1/payments').send(pay).expect(201);
+      // Acima de 2^31 cêntimos: o saldo continua a ser um número exato na API.
+      expect(await balanceOf(client)).toBe(5_000_000_000);
+
+      const res = await client.http
+        .post('/v1/payments')
+        .send({ amountCents: 1, method: 'CARD' })
+        .expect(402);
+      expect(res.body).toMatchObject({
+        status: 'FAILED',
+        failureReason: 'BALANCE_LIMIT_EXCEEDED',
+      });
+      expect(await balanceOf(client)).toBe(5_000_000_000);
+    });
+
+    it('um pagamento que ultrapassa o teto não credita nada', async () => {
+      const client = await signUp(app, 'CLIENT');
+      await users.setBalance(client.id, MAX_BALANCE_CENTS - 9_999);
+
+      await client.http.post('/v1/payments').send(pay).expect(402);
+
+      expect(await balanceOf(client)).toBe(MAX_BALANCE_CENTS - 9_999);
+    });
   });
 });

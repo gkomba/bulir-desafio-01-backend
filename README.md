@@ -145,7 +145,7 @@ Todos os valores monetários estão em **Kwanza (AOA)** e são sempre **inteiros
 | 403    | Perfil sem permissão (por exemplo, um cliente a criar um serviço) ou prestador que não é o dono.                                                |
 | 404    | Recurso inexistente, ou reserva de que o utilizador não é participante.                                                                         |
 | 409    | E-mail ou NIF já registado, reserva que já não está ativa, ou `Idempotency-Key` reutilizada com outro pedido.                                   |
-| 422    | Saldo insuficiente para reservar.                                                                                                               |
+| 422    | Saldo insuficiente para reservar, ou o prestador atingiu o teto de saldo.                                                                       |
 | 429    | Limite de pedidos excedido.                                                                                                                     |
 
 ## Simulador de pagamentos
@@ -161,7 +161,7 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 - **Resultado:** aprovado devolve **201**, e o pagamento fica `SUCCEEDED` com uma referência `SIM-XXXXXXXX`. Recusado devolve **402**, o pagamento fica `FAILED` com o motivo e o saldo não muda. Se o pedido repetido apanhar um pagamento ainda em curso (`PENDING`), devolve **202**.
 - **Testar falhas:** o campo opcional `testScenario` escolhe o resultado do simulador, `SUCCESS` (por defeito), `DECLINED` ou `GATEWAY_ERROR`. Um gateway real ignoraria este campo.
 - **Idempotency-Key** (opcional, 1 a 64 caracteres `A-Z a-z 0-9 _ -`): repetir o pedido devolve o mesmo pagamento (200, com o cabeçalho `Idempotent-Replayed: true`) e nunca credita duas vezes. A mesma chave com outro valor ou método devolve 409.
-- **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 1 000 000 000 cêntimos (10 000 000,00 Kz): acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
+- **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 5 000 000 000 cêntimos (50 000 000,00 Kz, ver "Teto de saldo"): acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
 - Valor entre 1 e 100 000 000 cêntimos (0,01 Kz a 1 000 000,00 Kz) por pagamento, e no máximo 10 pagamentos por minuto.
 - `GET /payments` e `GET /payments/:id` mostram o histórico do cliente. Só clientes pagam, e os prestadores recebem 403.
 
@@ -187,6 +187,7 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 - A reserva guarda o nome e o preço do serviço no momento da compra. Mudar ou remover o serviço não altera o histórico (a remoção é lógica, com `deletedAt`).
 - A base de dados garante o resto, com `CHECK (balanceCents >= 0)` e `CHECK (priceCents > 0)`.
 - Quem não é participante de uma reserva recebe 404, para não revelar que ela existe.
+- **Teto de saldo:** o saldo de qualquer utilizador, cliente ou prestador, tem o teto de **50 000 000,00 Kz** (5 000 000 000 cêntimos). Um pagamento que o ultrapassasse fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`. Uma reserva que levasse o saldo do **prestador** acima do teto é recusada com 422, e o cliente não é cobrado (a transação inteira é revertida). Os reembolsos de cancelamento **não** são limitados, para o cliente nunca perder dinheiro, por isso um saldo pode passar do teto por esse valor. Como o teto não cabe num inteiro de 32 bits, o saldo é `BIGINT` na base de dados e um `number` na API, sem perda de precisão.
 
 ## Arquitetura
 
@@ -263,7 +264,6 @@ A ordem é: Postgres saudável, depois `migrate` (`prisma migrate deploy`) e, s�
 - **PostgreSQL em vez de NoSQL:** as reservas precisam de transações ACID e de restrições de integridade.
 - **Pagamentos simulados:** o desafio não diz como o cliente obtém saldo, por isso há um simulador. Está atrás da porta `PaymentGateway`: para cobrar a sério troca-se só a implementação em `payments/infrastructure`, sem tocar nas regras de negócio.
 - **Idempotência:** existe nas reservas e nos pagamentos (`Idempotency-Key`, opcional). As restantes operações são naturalmente seguras a repetir: cancelar e concluir devolvem 409 se já foram feitos.
-- **Saldo do prestador sem teto:** só estouraria o inteiro de 32 bits com cerca de 21 milhões de kwanzas acumulados.
 
 ## Resolução de problemas
 
