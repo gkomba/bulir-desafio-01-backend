@@ -12,6 +12,8 @@ import { InMemoryPasswordResetRepository } from '../../src/modules/auth/testing/
 import { InMemoryRefreshTokenRepository } from '../../src/modules/auth/testing/in-memory-refresh-token.repository.js';
 import { BookingRepository } from '../../src/modules/bookings/domain/booking.repository.js';
 import { InMemoryBookingRepository } from '../../src/modules/bookings/testing/in-memory-booking.repository.js';
+import { DatabasePing } from '../../src/modules/health/domain/database-ping.js';
+import { FakeDatabasePing } from '../../src/modules/health/testing/fake-database-ping.js';
 import { PaymentRepository } from '../../src/modules/payments/domain/payment.repository.js';
 import { InMemoryPaymentRepository } from '../../src/modules/payments/testing/in-memory-payment.repository.js';
 import { ServiceRepository } from '../../src/modules/services/domain/service.repository.js';
@@ -23,6 +25,7 @@ import { PrismaService } from '../../src/shared/database/prisma.service.js';
 export interface TestApp {
   app: INestApplication<App>;
   mail: FakeMailSender;
+  database: FakeDatabasePing;
 }
 
 /** Sobe a aplicação inteira com repositórios em memória, sem base de dados. */
@@ -34,6 +37,7 @@ export async function createTestApp(): Promise<TestApp> {
 
   const users = new InMemoryUserRepository();
   const mail = new FakeMailSender();
+  const database = new FakeDatabasePing();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService)
     .useValue({})
@@ -49,6 +53,8 @@ export async function createTestApp(): Promise<TestApp> {
     .useValue(new InMemoryPaymentRepository(users))
     .overrideProvider(ServiceRepository)
     .useValue(new InMemoryServiceRepository())
+    .overrideProvider(DatabasePing)
+    .useValue(database)
     .overrideProvider(MailSender)
     .useValue(mail)
     .compile();
@@ -56,7 +62,7 @@ export async function createTestApp(): Promise<TestApp> {
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);
   await app.init();
-  return { app, mail };
+  return { app, mail, database };
 }
 
 let counter = 0;
