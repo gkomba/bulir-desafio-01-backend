@@ -14,7 +14,7 @@ API RESTful para uma plataforma onde **clientes** reservam **serviços** de **pr
 - Clientes reservam serviços com verificação de saldo. Os saldos do cliente e do prestador são atualizados numa única transação.
 - Cancelar (devolve o valor), reagendar e concluir reservas, com regras de permissão.
 - Histórico de reservas com filtro por estado e paginação.
-- Depósito de saldo, só para testes, porque o desafio não define como o cliente obtém saldo.
+- Simulador de pagamentos para carregar saldo: não cobra nada a ninguém (o desafio não define como o cliente obtém saldo). Tem `Idempotency-Key` e histórico.
 
 ## Arranque rápido (Docker)
 
@@ -76,7 +76,8 @@ Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas,
 | `GET /auth/me` | autenticado | Utilizador atual, com o saldo. |
 | `POST /auth/forgot-password` | público | Envia o e-mail de recuperação. Responde sempre 202. |
 | `POST /auth/reset-password` | público | Define a nova senha com o token do e-mail. |
-| `POST /users/me/deposit` | cliente | Credita saldo (só para testes). |
+| `POST /payments` | cliente | Carrega saldo com um pagamento simulado. Aceita `Idempotency-Key`. |
+| `GET /payments`, `GET /payments/:id` | cliente | Histórico de pagamentos (filtro `status`, paginado) e detalhe. |
 | `POST /services` | prestador | Cria um serviço. |
 | `GET /services`, `GET /services/:id` | autenticado | Lista (paginada, filtro `providerId`) e consulta. |
 | `PATCH /services/:id`, `DELETE /services/:id` | prestador dono | Altera e remove. |
@@ -100,7 +101,7 @@ curl -s -b p.jar -H "$J" $B/services -d '{"name":"Corte de cabelo","description"
 # Cliente: registar, entrar, carregar saldo e reservar
 curl -s -H "$J" $B/auth/register -d '{"fullName":"Carla Cliente","nif":"222222222","email":"c@exemplo.com","password":"senha-forte-123","role":"CLIENT"}'
 curl -s -c c.jar -H "$J" $B/auth/login -d '{"email":"c@exemplo.com","password":"senha-forte-123"}'
-curl -s -b c.jar -H "$J" $B/users/me/deposit -d '{"amountCents":50000}'
+curl -s -b c.jar -H "$J" $B/payments -d '{"amountCents":50000,"method":"CARD"}'   # simulador: aprova e credita
 curl -s -b c.jar -H "$J" $B/bookings -d '{"serviceId":"<id do serviço>","scheduledAt":"2026-12-01T10:00:00Z"}'
 curl -s -b c.jar $B/auth/me          # saldo do cliente: 40000
 curl -s -b p.jar $B/auth/me          # saldo do prestador: 10000
@@ -116,9 +117,27 @@ Os valores monetários são sempre **inteiros em cêntimos** (`priceCents`, `bal
 | 401 | Sem sessão, token inválido ou expirado, credenciais erradas. |
 | 403 | Perfil sem permissão (por exemplo, um cliente a criar um serviço) ou prestador que não é o dono. |
 | 404 | Recurso inexistente, ou reserva de que o utilizador não é participante. |
-| 409 | E-mail ou NIF já registado, ou reserva que já não está ativa. |
-| 422 | Saldo insuficiente, ou depósito acima do limite de saldo. |
+| 409 | E-mail ou NIF já registado, reserva que já não está ativa, ou `Idempotency-Key` reutilizada com outro pedido. |
+| 402 | Pagamento recusado pelo simulador. O corpo traz o pagamento com `status: FAILED` e o motivo. |
+| 422 | Saldo insuficiente para reservar. |
 | 429 | Limite de pedidos excedido. |
+
+## Simulador de pagamentos
+
+`POST /payments` carrega o saldo do cliente. **Não faz nenhum pagamento real**: um gateway simulado responde e, se aprovar, o saldo é creditado.
+
+```bash
+curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
+  -d '{"amountCents":50000,"method":"MULTICAXA_EXPRESS"}'
+```
+
+- **Métodos:** `CARD`, `MULTICAXA_EXPRESS` e `BANK_REFERENCE`. Não se enviam dados de cartão, para ninguém escrever um cartão verdadeiro num simulador.
+- **Resultado:** aprovado devolve **201**, e o pagamento fica `SUCCEEDED` com uma referência `SIM-XXXXXXXX`. Recusado devolve **402**, o pagamento fica `FAILED` com o motivo e o saldo não muda.
+- **Testar falhas:** o campo opcional `testScenario` escolhe o resultado do simulador, `SUCCESS` (por defeito), `DECLINED` ou `GATEWAY_ERROR`. Um gateway real ignoraria este campo.
+- **Idempotency-Key** (opcional, 1 a 64 caracteres `A-Z a-z 0-9 _ -`): repetir o pedido devolve o mesmo pagamento (200, com o cabeçalho `Idempotent-Replayed: true`) e nunca credita duas vezes. A mesma chave com outro valor ou método devolve 409.
+- **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 1 000 000 000 cêntimos: acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
+- Valor entre 1 e 100 000 000 cêntimos por pagamento, e no máximo 10 pagamentos por minuto.
+- `GET /payments` e `GET /payments/:id` mostram o histórico do cliente. Só clientes pagam, e os prestadores recebem 403.
 
 ## Autenticação
 
@@ -151,7 +170,7 @@ src/
   app.module.ts, app.setup.ts, docs.setup.ts, main.ts
   shared/database/            PrismaService
   modules/
-    auth/ | users/ | services/ | bookings/
+    auth/ | users/ | services/ | bookings/ | payments/
       domain/                 entidades, portas (repositórios, hasher, tokens, e-mail), erros
       application/            casos de uso: uma classe por ação
       infrastructure/         Prisma, bcrypt, JWT, crypto, Resend (implementam as portas)
@@ -170,7 +189,7 @@ test/                         e2e (e2e-spec) e integração (int-spec)
 - Senhas com bcrypt (12 rounds), e resposta igual para e-mail inexistente e senha errada.
 - Cookies `HttpOnly` e `SameSite=Strict` (mitiga CSRF), `Secure` em produção.
 - `helmet`, validação global com whitelist (rejeita campos desconhecidos) e Prisma com queries parametrizadas (sem SQL injection).
-- Rate limit global de 100 pedidos por minuto por IP. Mais estrito em `login` (5), `refresh` (20), `forgot-password` (3) e `reset-password` (5).
+- Rate limit global de 100 pedidos por minuto por IP. Mais estrito em `login` (5), `refresh` (20), `forgot-password` (3), `reset-password` (5) e `POST /payments` (10).
 - Tokens de recuperação de senha de uso único, com 15 minutos de validade, guardados só como hash.
 - `forgot-password` responde sempre 202, para não revelar que contas existem.
 
@@ -185,7 +204,7 @@ npm run test:int      # integração e concorrência com um Postgres real
 
 - **Unitários:** um spec por caso de uso, mais DTOs, guards, decorator, cookies, filtros e infraestrutura.
 - **e2e:** permissões, cookies, expiração de tokens, histórico e regras de saldo, sem base de dados.
-- **Integração (`test:int`):** corre contra um Postgres real e prova a atomicidade do saldo, por exemplo 10 reservas em paralelo com saldo para uma, e cancelamentos simultâneos. Fica ignorado se não houver `DATABASE_URL`, e não corre no `test:ci`:
+- **Integração (`test:int`):** corre contra um Postgres real e prova a atomicidade do saldo, por exemplo 10 reservas em paralelo com saldo para uma, cancelamentos simultâneos e 10 pagamentos em paralelo com a mesma `Idempotency-Key`. Fica ignorado se não houver `DATABASE_URL`, e não corre no `test:ci`:
 
   ```bash
   docker compose up -d db
@@ -215,8 +234,8 @@ A ordem é: Postgres saudável, depois `migrate` (`prisma migrate deploy`) e, s�
 ## Decisões e limitações
 
 - **PostgreSQL em vez de NoSQL:** as reservas precisam de transações ACID e de restrições de integridade.
-- **Depósito:** é um endpoint de teste que adicionei. O desafio não diz como o cliente obtém saldo.
-- **Sem idempotência:** dois `POST /bookings` iguais criam duas reservas.
+- **Pagamentos simulados:** o desafio não diz como o cliente obtém saldo, por isso há um simulador. Está atrás da porta `PaymentGateway`: para cobrar a sério troca-se só a implementação em `payments/infrastructure`, sem tocar nas regras de negócio.
+- **Sem idempotência nas reservas:** dois `POST /bookings` iguais criam duas reservas. Nos pagamentos já existe `Idempotency-Key`.
 - **Saldo do prestador sem teto:** só estouraria o inteiro de 32 bits com cerca de 21 milhões de kwanzas acumulados.
 - **Sem health check:** a API não expõe `/health`, por isso o Compose de produção não define healthcheck para ela.
 
