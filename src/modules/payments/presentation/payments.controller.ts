@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -23,6 +22,7 @@ import type { Response } from 'express';
 import { ACCESS_COOKIE_NAME } from '../../auth/presentation/auth.constants.js';
 import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import { User } from '../../auth/presentation/decorators/user.decorator.js';
+import { parseIdempotencyKey } from '../../../shared/http/idempotency-key.js';
 import { Role } from '../../users/domain/role.enum.js';
 import { CreatePayment } from '../application/create-payment.use-case.js';
 import { GetPayment } from '../application/get-payment.use-case.js';
@@ -32,8 +32,6 @@ import { CreatePaymentDto } from './dto/create-payment.dto.js';
 import { ListPaymentsQueryDto } from './dto/list-payments.query.js';
 import { PaymentsExceptionFilter } from './payments-exception.filter.js';
 import { type PaymentResponse, toPaymentResponse } from './payment.response.js';
-
-const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Código HTTP de um pagamento: criado, recusado ou ainda em curso. */
 function statusFor(payment: PaymentEntity, replayed: boolean): HttpStatus {
@@ -68,15 +66,10 @@ export class PaymentsController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ): Promise<PaymentResponse> {
-    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
-      throw new BadRequestException(
-        'Idempotency-Key deve ter 1 a 64 caracteres: letras, números, "_" ou "-"',
-      );
-    }
     const { payment, replayed } = await this.createPayment.execute(userId, {
       amountCents: dto.amountCents,
       method: dto.method,
-      idempotencyKey,
+      idempotencyKey: parseIdempotencyKey(idempotencyKey),
       simulation: dto.testScenario,
     });
     res.status(statusFor(payment, replayed));
