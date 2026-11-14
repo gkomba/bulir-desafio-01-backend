@@ -5,7 +5,9 @@ import { JwtService } from '@nestjs/jwt';
 import { FakeMailService } from '../mail/fake-mail.service.js';
 import { InMemoryUserRepository } from '../users/in-memory-user.repository.js';
 import { Role } from '../users/role.enum.js';
+import { accessTokenSignOptions } from './auth.jwt.js';
 import { AuthService } from './auth.service.js';
+import { InMemoryRefreshTokenRepository } from './refresh-token/in-memory-refresh-token.repository.js';
 import { InMemoryPasswordResetRepository } from './password-reset/in-memory-password-reset.repository.js';
 import type { RegisterDto } from './dto/register.dto.js';
 
@@ -21,18 +23,24 @@ describe('AuthService', () => {
   let service: AuthService;
   let jwt: JwtService;
   let mail: FakeMailService;
+  let refreshTokens: InMemoryRefreshTokenRepository;
 
   const tokenFromMail = (): string =>
     new URL(mail.sent.at(-1)!.resetUrl).searchParams.get('token')!;
 
   beforeEach(() => {
-    jwt = new JwtService({ secret: 'test-secret' });
+    jwt = new JwtService({
+      secret: 'test-secret',
+      signOptions: accessTokenSignOptions,
+    });
     mail = new FakeMailService();
+    refreshTokens = new InMemoryRefreshTokenRepository();
     const users = new InMemoryUserRepository();
     service = new AuthService(
       users,
       jwt,
       new InMemoryPasswordResetRepository(users),
+      refreshTokens,
       mail,
       new ConfigService({ FRONTEND_URL: 'http://front.test' }),
     );
@@ -60,11 +68,11 @@ describe('AuthService', () => {
 
   it('faz login e emite token com id e perfil', async () => {
     const created = await service.register(dto);
-    const { token } = await service.login({
+    const { tokens } = await service.login({
       email: dto.email,
       password: dto.password,
     });
-    const payload = await jwt.verifyAsync(token);
+    const payload = await jwt.verifyAsync(tokens.accessToken);
     expect(payload).toMatchObject({ sub: created.id, role: Role.CLIENT });
   });
 
@@ -103,7 +111,7 @@ describe('AuthService', () => {
       ).rejects.toBeInstanceOf(UnauthorizedException);
       await expect(
         service.login({ email: dto.email, password: 'nova-senha-456' }),
-      ).resolves.toHaveProperty('token');
+      ).resolves.toHaveProperty('tokens.accessToken');
     });
 
     it('não permite reutilizar o token', async () => {
@@ -139,6 +147,98 @@ describe('AuthService', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('sessão com refresh token', () => {
+    const login = async () => {
+      await service.register(dto);
+      return service.login({ email: dto.email, password: dto.password });
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('emite access token de 15 minutos', async () => {
+      const { tokens } = await login();
+      const { iat, exp } = await jwt.verifyAsync(tokens.accessToken);
+      expect(exp - iat).toBe(15 * 60);
+    });
+
+    it('guarda só o hash do refresh token, válido por 30 dias', async () => {
+      const { tokens } = await login();
+      const [stored] = refreshTokens.tokens;
+      expect(stored.tokenHash).not.toBe(tokens.refreshToken);
+      expect(stored.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+      const days = (stored.expiresAt.getTime() - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(29.99);
+      expect(days).toBeLessThanOrEqual(30);
+    });
+
+    it('rotaciona o refresh token e emite novo access token', async () => {
+      const { tokens, user } = await login();
+      const next = await service.refresh(tokens.refreshToken);
+      expect(next.refreshToken).not.toBe(tokens.refreshToken);
+      expect(await jwt.verifyAsync(next.accessToken)).toMatchObject({
+        sub: user.id,
+      });
+    });
+
+    it('rejeita refresh sem token', async () => {
+      await expect(service.refresh(undefined)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    });
+
+    it('rejeita refresh token desconhecido', async () => {
+      await expect(service.refresh('f'.repeat(64))).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    });
+
+    it('deteta reutilização e revoga todas as sessões do utilizador', async () => {
+      const { tokens } = await login();
+      const rotated = await service.refresh(tokens.refreshToken);
+
+      await expect(service.refresh(tokens.refreshToken)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      await expect(
+        service.refresh(rotated.refreshToken),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('rejeita refresh token expirado (31 dias)', async () => {
+      const { tokens } = await login();
+      vi.useFakeTimers({ now: Date.now() + 31 * 86_400_000 });
+      await expect(service.refresh(tokens.refreshToken)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    });
+
+    it('logout revoga o refresh token', async () => {
+      const { tokens } = await login();
+      await service.logout(tokens.refreshToken);
+      await expect(service.refresh(tokens.refreshToken)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+    });
+
+    it('logout sem cookie não falha', async () => {
+      await expect(service.logout(undefined)).resolves.toBeUndefined();
+    });
+
+    it('redefinir a senha revoga as sessões abertas', async () => {
+      const { tokens } = await login();
+      await service.forgotPassword({ email: dto.email });
+      await service.resetPassword({
+        token: tokenFromMail(),
+        password: 'nova-senha-456',
+      });
+      await expect(service.refresh(tokens.refreshToken)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
     });
   });
 });

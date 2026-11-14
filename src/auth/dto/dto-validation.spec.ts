@@ -1,0 +1,97 @@
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ForgotPasswordDto } from './forgot-password.dto.js';
+import { LoginDto } from './login.dto.js';
+import { RegisterDto } from './register.dto.js';
+import { ResetPasswordDto } from './reset-password.dto.js';
+
+const validRegister = {
+  fullName: 'Ana Silva',
+  nif: '123456789',
+  email: 'ana@exemplo.com',
+  password: 'senha-forte-123',
+  role: 'CLIENT',
+};
+
+const errorsOf = async <T extends object>(
+  cls: new () => T,
+  plain: object,
+): Promise<string[]> =>
+  (await validate(plainToInstance(cls, plain))).map((e) => e.property);
+
+describe('validação dos DTOs', () => {
+  describe('RegisterDto', () => {
+    it('aceita um registo válido', async () => {
+      expect(await errorsOf(RegisterDto, validRegister)).toEqual([]);
+    });
+
+    it.each([
+      ['nif curto', { nif: '12345678' }, 'nif'],
+      ['nif com símbolos', { nif: '12345-6789' }, 'nif'],
+      ['nif longo', { nif: '1'.repeat(15) }, 'nif'],
+      ['e-mail inválido', { email: 'sem-arroba' }, 'email'],
+      ['senha curta', { password: '1234567' }, 'password'],
+      [
+        'senha acima do limite do bcrypt',
+        { password: 'a'.repeat(73) },
+        'password',
+      ],
+      ['perfil desconhecido', { role: 'ADMIN' }, 'role'],
+      ['nome curto', { fullName: 'Ab' }, 'fullName'],
+    ])('rejeita %s', async (_name, override, field) => {
+      expect(
+        await errorsOf(RegisterDto, { ...validRegister, ...override }),
+      ).toContain(field);
+    });
+
+    it('normaliza e-mail, NIF e nome', async () => {
+      const dto = plainToInstance(RegisterDto, {
+        ...validRegister,
+        fullName: '  Ana Silva  ',
+        nif: ' abc123456 ',
+        email: '  ANA@Exemplo.COM ',
+      });
+      expect(dto).toMatchObject({
+        fullName: 'Ana Silva',
+        nif: 'ABC123456',
+        email: 'ana@exemplo.com',
+      });
+    });
+  });
+
+  describe('LoginDto e ForgotPasswordDto', () => {
+    it('normalizam o e-mail', () => {
+      expect(
+        plainToInstance(LoginDto, { email: ' A@B.com ', password: 'x' }).email,
+      ).toBe('a@b.com');
+      expect(
+        plainToInstance(ForgotPasswordDto, { email: ' A@B.com ' }).email,
+      ).toBe('a@b.com');
+    });
+
+    it('rejeitam e-mail inválido', async () => {
+      expect(await errorsOf(LoginDto, { email: 'x', password: 'y' })).toContain(
+        'email',
+      );
+      expect(await errorsOf(ForgotPasswordDto, { email: 'x' })).toContain(
+        'email',
+      );
+    });
+  });
+
+  describe('ResetPasswordDto', () => {
+    const token = 'a'.repeat(64);
+
+    it('aceita token de 64 caracteres e senha válida', async () => {
+      expect(
+        await errorsOf(ResetPasswordDto, { token, password: 'nova-senha-456' }),
+      ).toEqual([]);
+    });
+
+    it('rejeita token com tamanho errado e senha curta', async () => {
+      expect(
+        await errorsOf(ResetPasswordDto, { token: 'curto', password: '123' }),
+      ).toEqual(expect.arrayContaining(['token', 'password']));
+    });
+  });
+});
