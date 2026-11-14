@@ -10,6 +10,8 @@ import { RefreshTokenRepository } from '../../src/modules/auth/domain/refresh-to
 import { FakeMailSender } from '../../src/modules/auth/testing/fake-mail-sender.js';
 import { InMemoryPasswordResetRepository } from '../../src/modules/auth/testing/in-memory-password-reset.repository.js';
 import { InMemoryRefreshTokenRepository } from '../../src/modules/auth/testing/in-memory-refresh-token.repository.js';
+import { BookingRepository } from '../../src/modules/bookings/domain/booking.repository.js';
+import { InMemoryBookingRepository } from '../../src/modules/bookings/testing/in-memory-booking.repository.js';
 import { ServiceRepository } from '../../src/modules/services/domain/service.repository.js';
 import { InMemoryServiceRepository } from '../../src/modules/services/testing/in-memory-service.repository.js';
 import { UserRepository } from '../../src/modules/users/domain/user.repository.js';
@@ -39,6 +41,8 @@ export async function createTestApp(): Promise<TestApp> {
     .useValue(new InMemoryPasswordResetRepository(users))
     .overrideProvider(RefreshTokenRepository)
     .useValue(new InMemoryRefreshTokenRepository())
+    .overrideProvider(BookingRepository)
+    .useValue(new InMemoryBookingRepository(users))
     .overrideProvider(ServiceRepository)
     .useValue(new InMemoryServiceRepository())
     .overrideProvider(MailSender)
