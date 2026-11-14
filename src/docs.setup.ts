@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import helmet from 'helmet';
-import { ACCESS_COOKIE_NAME } from './auth/auth.constants.js';
+import { ACCESS_COOKIE_NAME } from './modules/auth/presentation/auth.constants.js';
 
 export const DOCS_PATH = '/docs';
 
