@@ -50,7 +50,9 @@ describe.skipIf(!url)('Pagamentos com Postgres real (concorrência)', () => {
   };
 
   const balanceOf = async (id: string) =>
-    (await prisma.user.findUniqueOrThrow({ where: { id } })).balanceCents;
+    Number(
+      (await prisma.user.findUniqueOrThrow({ where: { id } })).balanceCents,
+    );
 
   it('aprovado: credita o saldo e guarda o pagamento', async () => {
     const client = await newClient(500);

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
+import { MAX_BALANCE_CENTS } from '../../src/modules/users/domain/user.repository.js';
 import { PrismaBookingRepository } from '../../src/modules/bookings/infrastructure/prisma-booking.repository.js';
 import { PrismaServiceRepository } from '../../src/modules/services/infrastructure/prisma-service.repository.js';
 import { PrismaUserRepository } from '../../src/modules/users/infrastructure/prisma-user.repository.js';
@@ -51,7 +52,9 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
   };
 
   const balanceOf = async (id: string) =>
-    (await prisma.user.findUniqueOrThrow({ where: { id } })).balanceCents;
+    Number(
+      (await prisma.user.findUniqueOrThrow({ where: { id } })).balanceCents,
+    );
 
   const setup = async (clientBalance: number, price = 10_000) => {
     const client = await newUser('CLIENT', clientBalance);
@@ -275,6 +278,97 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
       const b = await setup(50_000);
       expect((await placeWithKey(a, 'k')).status).toBe('placed');
       expect((await placeWithKey(b, 'k')).status).toBe('placed');
+    });
+  });
+
+  describe('teto de saldo do prestador (50 000 000,00 Kz)', () => {
+    const setBalance = (id: string, balanceCents: number) =>
+      prisma.user.update({ where: { id }, data: { balanceCents } });
+
+    const placeFor = (
+      clientId: string,
+      ctx: Awaited<ReturnType<typeof setup>>,
+    ) =>
+      bookings.place({
+        clientId,
+        providerId: ctx.provider.id,
+        serviceId: ctx.service.id,
+        serviceName: ctx.service.name,
+        priceCents: 10_000,
+        scheduledAt: new Date(Date.now() + 86_400_000),
+        idempotencyKey: null,
+      });
+
+    it('recusa quando o prestador passaria do teto e reverte o débito do cliente', async () => {
+      const ctx = await setup(50_000);
+      await setBalance(ctx.provider.id, MAX_BALANCE_CENTS - 9_999);
+
+      const result = await ctx.place();
+
+      expect(result.status).toBe('provider_balance_limit');
+      expect(await balanceOf(ctx.client.id)).toBe(50_000);
+      expect(await balanceOf(ctx.provider.id)).toBe(MAX_BALANCE_CENTS - 9_999);
+      expect(
+        await prisma.booking.count({ where: { clientId: ctx.client.id } }),
+      ).toBe(0);
+    });
+
+    it('aceita quando o prestador fica exatamente no teto (acima de 2^31)', async () => {
+      const ctx = await setup(50_000);
+      await setBalance(ctx.provider.id, MAX_BALANCE_CENTS - 10_000);
+
+      expect((await ctx.place()).status).toBe('placed');
+      expect(await balanceOf(ctx.provider.id)).toBe(5_000_000_000);
+    });
+
+    it('10 reservas em paralelo de clientes diferentes: só cabem as que não passam do teto', async () => {
+      const ctx = await setup(0);
+      await setBalance(ctx.provider.id, MAX_BALANCE_CENTS - 30_000); // cabem 3
+      const clients = await Promise.all(
+        Array.from({ length: 10 }, () => newUser('CLIENT', 10_000)),
+      );
+
+      const results = await Promise.all(
+        clients.map((c) => placeFor(c.id, ctx)),
+      );
+
+      expect(results.filter((r) => r.status === 'placed')).toHaveLength(3);
+      expect(
+        results.filter((r) => r.status === 'provider_balance_limit'),
+      ).toHaveLength(7);
+      expect(await balanceOf(ctx.provider.id)).toBe(MAX_BALANCE_CENTS);
+      // Os 7 clientes recusados ficam com o saldo intacto: o débito foi revertido.
+      const balances = await Promise.all(clients.map((c) => balanceOf(c.id)));
+      expect(balances.filter((b) => b === 0)).toHaveLength(3);
+      expect(balances.filter((b) => b === 10_000)).toHaveLength(7);
+    });
+
+    it('o reembolso de um cancelamento não é limitado: o cliente no teto recebe e fica acima', async () => {
+      const ctx = await setup(10_000);
+      const placed = await ctx.place();
+      if (placed.status !== 'placed') throw new Error('reserva não criada');
+      await setBalance(ctx.client.id, MAX_BALANCE_CENTS);
+
+      const cancelled = await bookings.cancel(placed.booking.id, new Date());
+
+      expect(cancelled.status).toBe('done');
+      expect(await balanceOf(ctx.client.id)).toBe(MAX_BALANCE_CENTS + 10_000);
+    });
+
+    it('o dinheiro total nunca muda, mesmo com recusas por causa do teto', async () => {
+      const ctx = await setup(100_000);
+      await setBalance(ctx.provider.id, MAX_BALANCE_CENTS - 40_000); // cabem 4
+      const before =
+        (await balanceOf(ctx.client.id)) + (await balanceOf(ctx.provider.id));
+
+      await Promise.all(Array.from({ length: 10 }, () => ctx.place()));
+
+      const after =
+        (await balanceOf(ctx.client.id)) + (await balanceOf(ctx.provider.id));
+      expect(after).toBe(before);
+      expect(await balanceOf(ctx.provider.id)).toBeLessThanOrEqual(
+        MAX_BALANCE_CENTS,
+      );
     });
   });
 });

@@ -2,6 +2,7 @@ import {
   BookingNotActiveError,
   BookingNotFoundError,
 } from '../domain/bookings.errors.js';
+import { MAX_BALANCE_CENTS } from '../../users/domain/user.repository.js';
 import {
   type BookingsContext,
   createBookingsContext,
@@ -30,6 +31,17 @@ describe('CancelBooking', () => {
     expect(booking.status).toBe('CANCELLED');
     expect(booking.cancelledAt).toBeInstanceOf(Date);
     expect(await ctx.users.balanceOf(client.id)).toBe(50_000);
+    expect(await ctx.users.balanceOf(provider.id)).toBe(0);
+  });
+
+  it('o reembolso não é limitado pelo teto: o cliente nunca perde dinheiro', async () => {
+    await ctx.users.setBalance(client.id, MAX_BALANCE_CENTS);
+
+    await ctx.cancelBooking.execute(client.id, bookingId);
+
+    expect(await ctx.users.balanceOf(client.id)).toBe(
+      MAX_BALANCE_CENTS + 10_000,
+    );
     expect(await ctx.users.balanceOf(provider.id)).toBe(0);
   });
 

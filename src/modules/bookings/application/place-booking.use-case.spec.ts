@@ -3,7 +3,9 @@ import {
   IdempotencyKeyReusedError,
   InsufficientBalanceError,
   InvalidScheduleError,
+  ProviderBalanceLimitError,
 } from '../domain/bookings.errors.js';
+import { MAX_BALANCE_CENTS } from '../../users/domain/user.repository.js';
 import {
   type BookingsContext,
   createBookingsContext,
@@ -272,6 +274,72 @@ describe('PlaceBooking', () => {
           idempotencyKey: 'k',
         }),
       ).rejects.toBeInstanceOf(InvalidScheduleError);
+    });
+  });
+
+  describe('teto de saldo do prestador (50 000 000,00 Kz)', () => {
+    const book = (clientId: string, serviceId: string) =>
+      ctx.placeBookingUseCase.execute(clientId, {
+        serviceId,
+        scheduledAt: inHours(24),
+      });
+
+    it('aceita quando o prestador fica exatamente no teto', async () => {
+      const client = await ctx.newClient(50_000);
+      const provider = await ctx.newProvider();
+      const service = await ctx.newService(provider.id, 10_000);
+      await ctx.users.setBalance(provider.id, MAX_BALANCE_CENTS - 10_000);
+
+      await book(client.id, service.id);
+
+      expect(await ctx.users.balanceOf(provider.id)).toBe(MAX_BALANCE_CENTS);
+      expect(await ctx.users.balanceOf(client.id)).toBe(40_000);
+    });
+
+    it('com 1 cêntimo a mais, recusa e não debita o cliente nem cria a reserva', async () => {
+      const client = await ctx.newClient(50_000);
+      const provider = await ctx.newProvider();
+      const service = await ctx.newService(provider.id, 10_000);
+      await ctx.users.setBalance(provider.id, MAX_BALANCE_CENTS - 9_999);
+
+      await expect(book(client.id, service.id)).rejects.toBeInstanceOf(
+        ProviderBalanceLimitError,
+      );
+
+      expect(await ctx.users.balanceOf(client.id)).toBe(50_000);
+      expect(await ctx.users.balanceOf(provider.id)).toBe(
+        MAX_BALANCE_CENTS - 9_999,
+      );
+      expect((await ctx.bookings.list({ page: 1, pageSize: 10 })).total).toBe(
+        0,
+      );
+    });
+
+    it('um prestador no teto continua a poder devolver (cancelar) e voltar a receber', async () => {
+      const client = await ctx.newClient(50_000);
+      const provider = await ctx.newProvider();
+      const service = await ctx.newService(provider.id, 10_000);
+      await ctx.users.setBalance(provider.id, MAX_BALANCE_CENTS - 10_000);
+      const { booking } = await book(client.id, service.id);
+
+      await ctx.cancelBooking.execute(client.id, booking.id);
+      expect(await ctx.users.balanceOf(provider.id)).toBe(
+        MAX_BALANCE_CENTS - 10_000,
+      );
+
+      await expect(book(client.id, service.id)).resolves.toMatchObject({
+        replayed: false,
+      });
+    });
+
+    it('o teto não depende do saldo do cliente', async () => {
+      const rich = await ctx.newClient(MAX_BALANCE_CENTS);
+      const provider = await ctx.newProvider();
+      const service = await ctx.newService(provider.id, 10_000);
+      await ctx.users.setBalance(provider.id, MAX_BALANCE_CENTS);
+      await expect(book(rich.id, service.id)).rejects.toBeInstanceOf(
+        ProviderBalanceLimitError,
+      );
     });
   });
 });

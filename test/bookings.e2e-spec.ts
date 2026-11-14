@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { MAX_BALANCE_CENTS } from '../src/modules/users/domain/user.repository.js';
+import type { InMemoryUserRepository } from '../src/modules/users/testing/in-memory-user.repository.js';
 import { createTestApp, signUp, topUp } from './support/create-test-app.js';
 
 const inHours = (h: number) =>
@@ -8,9 +10,10 @@ const inHours = (h: number) =>
 
 describe('Reservas (e2e)', () => {
   let app: INestApplication<App>;
+  let users: InMemoryUserRepository;
 
   beforeEach(async () => {
-    ({ app } = await createTestApp());
+    ({ app, users } = await createTestApp());
   });
 
   afterEach(async () => {
@@ -416,6 +419,48 @@ describe('Reservas (e2e)', () => {
         expect(JSON.stringify(res.body)).not.toContain('idempotencyKey');
         expect(JSON.stringify(res.body)).not.toContain('segredo-1');
       }
+    });
+  });
+
+  describe('teto de saldo do prestador (50 000 000,00 Kz)', () => {
+    it('a reserva que levaria o prestador acima do teto dá 422 e não cobra o cliente', async () => {
+      const { provider, client, service, balance } = await scenario();
+      await users.setBalance(provider.id, MAX_BALANCE_CENTS - 9_999);
+
+      const res = await client.http
+        .post('/v1/bookings')
+        .send({ serviceId: service.id, scheduledAt: inHours(24) })
+        .expect(422);
+
+      expect(res.body.message).toMatch(/limite de saldo/);
+      expect(await balance(client)).toBe(50_000);
+      expect(await balance(provider)).toBe(MAX_BALANCE_CENTS - 9_999);
+      expect((await client.http.get('/v1/bookings')).body.total).toBe(0);
+    });
+
+    it('aceita quando o prestador fica exatamente no teto', async () => {
+      const { provider, client, service, balance } = await scenario();
+      await users.setBalance(provider.id, MAX_BALANCE_CENTS - 10_000);
+
+      await client.http
+        .post('/v1/bookings')
+        .send({ serviceId: service.id, scheduledAt: inHours(24) })
+        .expect(201);
+
+      expect(await balance(provider)).toBe(5_000_000_000);
+    });
+
+    it('o reembolso de um cancelamento não é limitado pelo teto', async () => {
+      const { client, service, balance } = await scenario();
+      const { body } = await client.http
+        .post('/v1/bookings')
+        .send({ serviceId: service.id, scheduledAt: inHours(24) })
+        .expect(201);
+      await users.setBalance(client.id, MAX_BALANCE_CENTS);
+
+      await client.http.post(`/v1/bookings/${body.id}/cancel`).expect(200);
+
+      expect(await balance(client)).toBe(MAX_BALANCE_CENTS + 10_000);
     });
   });
 });
