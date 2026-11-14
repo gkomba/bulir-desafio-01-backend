@@ -17,6 +17,11 @@ export class InMemoryUserRepository extends UserRepository {
     return this.items.some((u) => u.email === email || u.nif === nif);
   }
 
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    const user = this.items.find((u) => u.id === id);
+    if (user) user.passwordHash = passwordHash;
+  }
+
   async create(data: NewUser): Promise<UserEntity> {
     const user = { id: randomUUID(), ...data };
     this.items.push(user);
