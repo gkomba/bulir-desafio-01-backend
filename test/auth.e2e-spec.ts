@@ -85,6 +85,108 @@ describe('Auth (e2e)', () => {
       .expect(200);
   });
 
+  describe('cliente móvel (X-Client-Type: mobile)', () => {
+    const mobile = (req: request.Test) => req.set('X-Client-Type', 'mobile');
+
+    const loginMobile = async () => {
+      await request(app.getHttpServer())
+        .post('/v1/auth/register')
+        .send(body)
+        .expect(201);
+      const res = await mobile(
+        request(app.getHttpServer()).post('/v1/auth/login'),
+      )
+        .send({ email: body.email, password: body.password })
+        .expect(200);
+      return res.body as {
+        user: { email: string };
+        accessToken: string;
+        refreshToken: string;
+      };
+    };
+
+    it('login devolve os tokens no corpo e não define cookies', async () => {
+      const session = await loginMobile();
+
+      expect(session.user).toMatchObject({ email: body.email });
+      expect(session.accessToken).toEqual(expect.any(String));
+      expect(session.refreshToken).toEqual(expect.any(String));
+      expect(session.user).not.toHaveProperty('passwordHash');
+
+      const res = await mobile(
+        request(app.getHttpServer()).post('/v1/auth/login'),
+      ).send({ email: body.email, password: body.password });
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('sem o cabeçalho, o login continua a usar só cookies', async () => {
+      await request(app.getHttpServer())
+        .post('/v1/auth/register')
+        .send(body)
+        .expect(201);
+      const res = await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({ email: body.email, password: body.password })
+        .expect(200);
+
+      expect(res.body).not.toHaveProperty('accessToken');
+      expect(res.body).not.toHaveProperty('refreshToken');
+      expect(res.headers['set-cookie']).toBeDefined();
+    });
+
+    it('o access token em Bearer dá acesso às rotas protegidas', async () => {
+      const { accessToken } = await loginMobile();
+
+      await request(app.getHttpServer())
+        .get('/v1/auth/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      await request(app.getHttpServer())
+        .get('/v1/auth/me')
+        .set('Authorization', 'Bearer lixo')
+        .expect(401);
+    });
+
+    it('refresh por corpo roda o refresh token e invalida o anterior', async () => {
+      const { refreshToken } = await loginMobile();
+
+      const res = await mobile(
+        request(app.getHttpServer()).post('/v1/auth/refresh'),
+      )
+        .send({ refreshToken })
+        .expect(200);
+      expect(res.body.refreshToken).not.toBe(refreshToken);
+      expect(res.headers['set-cookie']).toBeUndefined();
+      await request(app.getHttpServer())
+        .get('/v1/auth/me')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(200);
+
+      await mobile(request(app.getHttpServer()).post('/v1/auth/refresh'))
+        .send({ refreshToken })
+        .expect(401);
+    });
+
+    it('refresh sem token no corpo é recusado, mesmo com o cookie', async () => {
+      const { refreshToken } = await loginMobile();
+
+      await mobile(request(app.getHttpServer()).post('/v1/auth/refresh'))
+        .set('Cookie', `refresh_token=${refreshToken}`)
+        .expect(401);
+    });
+
+    it('logout por corpo revoga o refresh token', async () => {
+      const { refreshToken } = await loginMobile();
+
+      await mobile(request(app.getHttpServer()).post('/v1/auth/logout'))
+        .send({ refreshToken })
+        .expect(204);
+      await mobile(request(app.getHttpServer()).post('/v1/auth/refresh'))
+        .send({ refreshToken })
+        .expect(401);
+    });
+  });
+
   it('não expõe rotas sem versão', () =>
     request(app.getHttpServer()).get('/auth/me').expect(404));
 

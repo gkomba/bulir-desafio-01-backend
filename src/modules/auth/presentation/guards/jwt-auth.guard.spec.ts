@@ -11,6 +11,7 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
 
 interface FakeRequest {
   cookies?: Record<string, unknown>;
+  headers: Record<string, string>;
   user?: unknown;
 }
 
@@ -41,20 +42,25 @@ describe('JwtAuthGuard', () => {
 
   it('deixa passar rotas públicas sem token', async () => {
     vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(true);
-    await expect(guard.canActivate(contextWith({}))).resolves.toBe(true);
+    await expect(guard.canActivate(contextWith({ headers: {} }))).resolves.toBe(
+      true,
+    );
   });
 
   it('rejeita pedido sem cookie', async () => {
-    await expect(guard.canActivate(contextWith({}))).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    await expect(
+      guard.canActivate(contextWith({ headers: {} })),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('rejeita cookie vazio ou que não é texto', async () => {
     for (const value of ['', 123, { a: 1 }]) {
       await expect(
         guard.canActivate(
-          contextWith({ cookies: { [ACCESS_COOKIE_NAME]: value } }),
+          contextWith({
+            headers: {},
+            cookies: { [ACCESS_COOKIE_NAME]: value },
+          }),
         ),
       ).rejects.toBeInstanceOf(UnauthorizedException);
     }
@@ -67,16 +73,36 @@ describe('JwtAuthGuard', () => {
     });
     await expect(
       guard.canActivate(
-        contextWith({ cookies: { [ACCESS_COOKIE_NAME]: forged } }),
+        contextWith({ headers: {}, cookies: { [ACCESS_COOKIE_NAME]: forged } }),
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('coloca id e perfil do token no request', async () => {
     const token = await jwt.signAsync({ sub: 'u1', role: Role.PROVIDER });
-    const request: FakeRequest = { cookies: { [ACCESS_COOKIE_NAME]: token } };
+    const request: FakeRequest = {
+      headers: {},
+      cookies: { [ACCESS_COOKIE_NAME]: token },
+    };
     await expect(guard.canActivate(contextWith(request))).resolves.toBe(true);
     expect(request.user).toEqual({ id: 'u1', role: Role.PROVIDER });
+  });
+
+  it('aceita o token em Authorization: Bearer (app móvel)', async () => {
+    const token = await jwt.signAsync({ sub: 'u2', role: Role.CLIENT });
+    const request: FakeRequest = {
+      headers: { authorization: `Bearer ${token}` },
+    };
+    await expect(guard.canActivate(contextWith(request))).resolves.toBe(true);
+    expect(request.user).toEqual({ id: 'u2', role: Role.CLIENT });
+  });
+
+  it('rejeita um Bearer com token inválido', async () => {
+    await expect(
+      guard.canActivate(
+        contextWith({ headers: { authorization: 'Bearer lixo' } }),
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('rejeita o token depois dos 15 minutos', async () => {
@@ -84,7 +110,7 @@ describe('JwtAuthGuard', () => {
     vi.useFakeTimers({ now: Date.now() + 15 * 60 * 1000 + 1000 });
     await expect(
       guard.canActivate(
-        contextWith({ cookies: { [ACCESS_COOKIE_NAME]: token } }),
+        contextWith({ headers: {}, cookies: { [ACCESS_COOKIE_NAME]: token } }),
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
