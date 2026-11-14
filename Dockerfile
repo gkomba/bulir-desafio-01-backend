@@ -1,6 +1,7 @@
 FROM node:22-alpine AS base
 WORKDIR /app
-COPY package.json package-lock.json .npmrc ./
+COPY package.json package-lock.json .npmrc prisma.config.ts ./
+COPY prisma ./prisma
 
 FROM base AS dev
 RUN npm ci

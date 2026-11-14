@@ -6,6 +6,7 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     env_file: .env
+    command: sh -c "npx prisma generate && npx prisma migrate deploy && npm run start:dev"
     volumes:
       - ./src:/app/src
     depends_on:
