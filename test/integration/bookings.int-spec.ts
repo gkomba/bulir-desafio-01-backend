@@ -3,7 +3,6 @@ import type { ConfigService } from '@nestjs/config';
 import { PrismaBookingRepository } from '../../src/modules/bookings/infrastructure/prisma-booking.repository.js';
 import { PrismaServiceRepository } from '../../src/modules/services/infrastructure/prisma-service.repository.js';
 import { PrismaUserRepository } from '../../src/modules/users/infrastructure/prisma-user.repository.js';
-import { MAX_BALANCE_CENTS } from '../../src/modules/users/domain/user.repository.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 
 /**
@@ -42,7 +41,12 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
       passwordHash: 'hash',
       role,
     });
-    if (balanceCents > 0) await users.deposit(user.id, balanceCents);
+    if (balanceCents > 0) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { balanceCents },
+      });
+    }
     return user;
   };
 
@@ -177,18 +181,6 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
     expect((await bookings.reschedule(placed.booking.id, next)).status).toBe(
       'not_active',
     );
-  });
-
-  it('depósitos em paralelo nunca passam do limite de saldo', async () => {
-    const client = await newUser('CLIENT');
-    const chunk = MAX_BALANCE_CENTS / 4;
-
-    const results = await Promise.all(
-      Array.from({ length: 8 }, () => users.deposit(client.id, chunk)),
-    );
-
-    expect(results.filter((r) => r !== null)).toHaveLength(4);
-    expect(await balanceOf(client.id)).toBe(MAX_BALANCE_CENTS);
   });
 
   it('a base de dados recusa saldo negativo, mesmo contornando o código', async () => {

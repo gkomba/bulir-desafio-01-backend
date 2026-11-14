@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
-import { createTestApp, signUp } from './support/create-test-app.js';
+import { createTestApp, signUp, topUp } from './support/create-test-app.js';
 
 const inHours = (h: number) =>
   new Date(Date.now() + h * 3_600_000).toISOString();
@@ -29,12 +29,7 @@ describe('Reservas (e2e)', () => {
         priceCents,
       })
       .expect(201);
-    if (deposit > 0) {
-      await client.http
-        .post('/v1/users/me/deposit')
-        .send({ amountCents: deposit })
-        .expect(200);
-    }
+    if (deposit > 0) await topUp(client, deposit);
     const balance = async (u: { http: ReturnType<typeof request.agent> }) =>
       (await u.http.get('/v1/auth/me').expect(200)).body.balanceCents as number;
     return { provider, client, service, balance };
@@ -45,53 +40,9 @@ describe('Reservas (e2e)', () => {
     await http.get('/v1/bookings').expect(401);
     await http.post('/v1/bookings').send({}).expect(401);
     await http
-      .post('/v1/users/me/deposit')
-      .send({ amountCents: 1 })
+      .post('/v1/payments')
+      .send({ amountCents: 1, method: 'CARD' })
       .expect(401);
-  });
-
-  describe('depósito', () => {
-    it('só clientes depositam; o saldo aparece em /auth/me', async () => {
-      const provider = await signUp(app, 'PROVIDER');
-      const client = await signUp(app, 'CLIENT');
-      await provider.http
-        .post('/v1/users/me/deposit')
-        .send({ amountCents: 100 })
-        .expect(403);
-
-      const res = await client.http
-        .post('/v1/users/me/deposit')
-        .send({ amountCents: 2_500 })
-        .expect(200);
-      expect(res.body).toEqual({ balanceCents: 2_500 });
-      expect((await client.http.get('/v1/auth/me')).body.balanceCents).toBe(
-        2_500,
-      );
-    });
-
-    it('rejeita valores inválidos e acima do limite', async () => {
-      const client = await signUp(app, 'CLIENT');
-      for (const amountCents of [0, -1, 1.5, '10']) {
-        await client.http
-          .post('/v1/users/me/deposit')
-          .send({ amountCents })
-          .expect(400);
-      }
-      await client.http
-        .post('/v1/users/me/deposit')
-        .send({ amountCents: 100_000_000 })
-        .expect(200);
-      for (let i = 0; i < 9; i++) {
-        await client.http
-          .post('/v1/users/me/deposit')
-          .send({ amountCents: 100_000_000 })
-          .expect(200);
-      }
-      await client.http
-        .post('/v1/users/me/deposit')
-        .send({ amountCents: 1 })
-        .expect(422);
-    });
   });
 
   describe('criar reserva', () => {
