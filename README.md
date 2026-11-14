@@ -48,6 +48,29 @@ npm run start:dev
 
 Pode usar só a base de dados do Compose: `docker compose up db`.
 
+## Dados de exemplo (só desenvolvimento)
+
+Com a API a correr, `npm run seed` cria dados de exemplo para experimentar a API e para os frontends:
+
+```bash
+npm run seed                              # a partir do host
+docker compose exec api npm run seed      # dentro do contentor
+SEED_API_URL=http://localhost:4000/v1 npm run seed   # se a API não estiver na porta 3000
+```
+
+| Conta | Perfil | Notas |
+| --- | --- | --- |
+| `barbeiro@seed.bulir.dev` | prestador | Corte de cabelo e Barba |
+| `massagista@seed.bulir.dev` | prestador | Massagem relaxante e Massagem desportiva |
+| `ana@seed.bulir.dev` | cliente | Saldo inicial de 5 000 000 cêntimos e 3 reservas (confirmada, cancelada e concluída) |
+| `bruno@seed.bulir.dev` | cliente | Saldo inicial de 200 000 cêntimos, sem reservas |
+
+Todas usam a senha `Senha-Segura-123`.
+
+- O seed fala com a própria API, por isso respeita as regras de negócio. Pode repetir-se: não duplica utilizadores, serviços, reservas nem saldo. Para recomeçar do zero, `docker compose down -v`.
+- Recusa correr com `NODE_ENV=production` ou contra uma API que não seja local, e não faz parte da imagem de produção.
+- O `login` tem um limite de 5 pedidos por minuto. Se o seed o atingir, espera e repete sozinho.
+
 ## Variáveis de ambiente
 
 | Variável | Descrição |
