@@ -1,0 +1,78 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from '../../src/app.module.js';
+import { configureApp } from '../../src/app.setup.js';
+import { MailSender } from '../../src/modules/auth/domain/mail-sender.js';
+import { PasswordResetRepository } from '../../src/modules/auth/domain/password-reset.repository.js';
+import { RefreshTokenRepository } from '../../src/modules/auth/domain/refresh-token.repository.js';
+import { FakeMailSender } from '../../src/modules/auth/testing/fake-mail-sender.js';
+import { InMemoryPasswordResetRepository } from '../../src/modules/auth/testing/in-memory-password-reset.repository.js';
+import { InMemoryRefreshTokenRepository } from '../../src/modules/auth/testing/in-memory-refresh-token.repository.js';
+import { ServiceRepository } from '../../src/modules/services/domain/service.repository.js';
+import { InMemoryServiceRepository } from '../../src/modules/services/testing/in-memory-service.repository.js';
+import { UserRepository } from '../../src/modules/users/domain/user.repository.js';
+import { InMemoryUserRepository } from '../../src/modules/users/testing/in-memory-user.repository.js';
+import { PrismaService } from '../../src/shared/database/prisma.service.js';
+
+export interface TestApp {
+  app: INestApplication<App>;
+  mail: FakeMailSender;
+}
+
+/** Sobe a aplicação inteira com repositórios em memória, sem base de dados. */
+export async function createTestApp(): Promise<TestApp> {
+  process.env.JWT_SECRET = 'e2e-secret';
+  process.env.DATABASE_URL = 'postgresql://unused';
+  process.env.FRONTEND_URL = 'http://front.test';
+  process.env.RESEND_API_KEY = 're_unused';
+
+  const users = new InMemoryUserRepository();
+  const mail = new FakeMailSender();
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(PrismaService)
+    .useValue({})
+    .overrideProvider(UserRepository)
+    .useValue(users)
+    .overrideProvider(PasswordResetRepository)
+    .useValue(new InMemoryPasswordResetRepository(users))
+    .overrideProvider(RefreshTokenRepository)
+    .useValue(new InMemoryRefreshTokenRepository())
+    .overrideProvider(ServiceRepository)
+    .useValue(new InMemoryServiceRepository())
+    .overrideProvider(MailSender)
+    .useValue(mail)
+    .compile();
+
+  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  configureApp(app);
+  await app.init();
+  return { app, mail };
+}
+
+let counter = 0;
+
+/** Regista e autentica um utilizador novo; o agente fica com os cookies. */
+export async function signUp(
+  app: INestApplication<App>,
+  role: 'CLIENT' | 'PROVIDER',
+) {
+  counter += 1;
+  const credentials = {
+    email: `user${counter}@exemplo.com`,
+    password: 'senha-forte-123',
+  };
+  const http = request.agent(app.getHttpServer());
+  const registered = await http
+    .post('/v1/auth/register')
+    .send({
+      fullName: `Utilizador ${counter}`,
+      nif: String(100000000 + counter),
+      role,
+      ...credentials,
+    })
+    .expect(201);
+  await http.post('/v1/auth/login').send(credentials).expect(200);
+  return { http, id: registered.body.id as string };
+}
