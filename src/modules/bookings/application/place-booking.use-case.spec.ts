@@ -1,5 +1,6 @@
 import {
   BookableServiceNotFoundError,
+  IdempotencyKeyReusedError,
   InsufficientBalanceError,
   InvalidScheduleError,
 } from '../domain/bookings.errors.js';
@@ -134,5 +135,143 @@ describe('PlaceBooking', () => {
       (await ctx.users.balanceOf(client.id)) +
       (await ctx.users.balanceOf(provider.id));
     expect(total).toBe(50_000);
+  });
+
+  describe('Idempotency-Key', () => {
+    const setup = async (balanceCents = 50_000, priceCents = 10_000) => {
+      const client = await ctx.newClient(balanceCents);
+      const provider = await ctx.newProvider();
+      const service = await ctx.newService(provider.id, priceCents);
+      const scheduledAt = inHours(24);
+      return { client, provider, service, scheduledAt };
+    };
+
+    it('o mesmo pedido com a mesma chave devolve a mesma reserva e só cobra uma vez', async () => {
+      const { client, provider, service, scheduledAt } = await setup();
+      const input = {
+        serviceId: service.id,
+        scheduledAt,
+        idempotencyKey: 'pedido-1',
+      };
+
+      const first = await ctx.placeBookingUseCase.execute(client.id, input);
+      const second = await ctx.placeBookingUseCase.execute(client.id, input);
+
+      expect(first.replayed).toBe(false);
+      expect(second.replayed).toBe(true);
+      expect(second.booking.id).toBe(first.booking.id);
+      expect(await ctx.users.balanceOf(client.id)).toBe(40_000);
+      expect(await ctx.users.balanceOf(provider.id)).toBe(10_000);
+      expect((await ctx.bookings.list({ page: 1, pageSize: 10 })).total).toBe(
+        1,
+      );
+    });
+
+    it('sem chave, dois pedidos iguais são duas reservas', async () => {
+      const { client, service, scheduledAt } = await setup();
+      const input = { serviceId: service.id, scheduledAt };
+      await ctx.placeBookingUseCase.execute(client.id, input);
+      await ctx.placeBookingUseCase.execute(client.id, input);
+      expect(await ctx.users.balanceOf(client.id)).toBe(30_000);
+    });
+
+    it('repetir devolve a reserva mesmo que o saldo já não chegue', async () => {
+      const { client, service, scheduledAt } = await setup(10_000);
+      const input = { serviceId: service.id, scheduledAt, idempotencyKey: 'k' };
+      const first = await ctx.placeBookingUseCase.execute(client.id, input);
+      expect(await ctx.users.balanceOf(client.id)).toBe(0);
+
+      const second = await ctx.placeBookingUseCase.execute(client.id, input);
+      expect(second).toMatchObject({ replayed: true });
+      expect(second.booking.id).toBe(first.booking.id);
+    });
+
+    it('repetir devolve a reserva mesmo que a data já tenha passado', async () => {
+      const { client, service, scheduledAt } = await setup();
+      const input = { serviceId: service.id, scheduledAt, idempotencyKey: 'k' };
+      const first = await ctx.placeBookingUseCase.execute(client.id, input);
+
+      vi.useFakeTimers({ now: Date.now() + 48 * 3_600_000 });
+      try {
+        const second = await ctx.placeBookingUseCase.execute(client.id, input);
+        expect(second.booking.id).toBe(first.booking.id);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('repetir depois de cancelar devolve a reserva cancelada, sem cobrar de novo', async () => {
+      const { client, service, scheduledAt } = await setup();
+      const input = { serviceId: service.id, scheduledAt, idempotencyKey: 'k' };
+      const first = await ctx.placeBookingUseCase.execute(client.id, input);
+      await ctx.cancelBooking.execute(client.id, first.booking.id);
+
+      const second = await ctx.placeBookingUseCase.execute(client.id, input);
+      expect(second.booking).toMatchObject({
+        id: first.booking.id,
+        status: 'CANCELLED',
+      });
+      expect(await ctx.users.balanceOf(client.id)).toBe(50_000);
+    });
+
+    it('a mesma chave com outro serviço ou outra data é rejeitada e não cobra', async () => {
+      const { client, provider, service, scheduledAt } = await setup();
+      await ctx.placeBookingUseCase.execute(client.id, {
+        serviceId: service.id,
+        scheduledAt,
+        idempotencyKey: 'k',
+      });
+      const other = await ctx.newService(provider.id, 1_000);
+
+      await expect(
+        ctx.placeBookingUseCase.execute(client.id, {
+          serviceId: other.id,
+          scheduledAt,
+          idempotencyKey: 'k',
+        }),
+      ).rejects.toBeInstanceOf(IdempotencyKeyReusedError);
+      await expect(
+        ctx.placeBookingUseCase.execute(client.id, {
+          serviceId: service.id,
+          scheduledAt: inHours(48),
+          idempotencyKey: 'k',
+        }),
+      ).rejects.toBeInstanceOf(IdempotencyKeyReusedError);
+      expect(await ctx.users.balanceOf(client.id)).toBe(40_000);
+    });
+
+    it('um pedido recusado por falta de saldo não "queima" a chave', async () => {
+      const { client, service, scheduledAt } = await setup(5_000);
+      const input = { serviceId: service.id, scheduledAt, idempotencyKey: 'k' };
+      await expect(
+        ctx.placeBookingUseCase.execute(client.id, input),
+      ).rejects.toBeInstanceOf(InsufficientBalanceError);
+
+      await ctx.users.setBalance(client.id, 10_000);
+      const retry = await ctx.placeBookingUseCase.execute(client.id, input);
+      expect(retry.replayed).toBe(false);
+      expect(await ctx.users.balanceOf(client.id)).toBe(0);
+    });
+
+    it('chaves iguais de clientes diferentes não se misturam', async () => {
+      const { client, service, scheduledAt } = await setup();
+      const other = await ctx.newClient(50_000);
+      const input = { serviceId: service.id, scheduledAt, idempotencyKey: 'k' };
+      await ctx.placeBookingUseCase.execute(client.id, input);
+      const second = await ctx.placeBookingUseCase.execute(other.id, input);
+      expect(second.replayed).toBe(false);
+      expect(await ctx.users.balanceOf(other.id)).toBe(40_000);
+    });
+
+    it('a chave não aparece nos erros de validação da data: o pedido novo com data passada continua a falhar', async () => {
+      const { client, service } = await setup();
+      await expect(
+        ctx.placeBookingUseCase.execute(client.id, {
+          serviceId: service.id,
+          scheduledAt: inHours(-1),
+          idempotencyKey: 'k',
+        }),
+      ).rejects.toBeInstanceOf(InvalidScheduleError);
+    });
   });
 });

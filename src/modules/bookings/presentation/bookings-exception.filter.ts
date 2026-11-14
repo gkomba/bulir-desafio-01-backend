@@ -14,6 +14,7 @@ import {
   BookingNotActiveError,
   BookingNotFoundError,
   BookingsDomainError,
+  IdempotencyKeyReusedError,
   InsufficientBalanceError,
   InvalidScheduleError,
 } from '../domain/bookings.errors.js';
@@ -29,7 +30,10 @@ export function toHttpException(error: BookingsDomainError): HttpException {
   if (error instanceof InsufficientBalanceError) {
     return new UnprocessableEntityException(error.message);
   }
-  if (error instanceof BookingNotActiveError) {
+  if (
+    error instanceof BookingNotActiveError ||
+    error instanceof IdempotencyKeyReusedError
+  ) {
     return new ConflictException(error.message);
   }
   if (error instanceof InvalidScheduleError) {

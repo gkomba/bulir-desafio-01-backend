@@ -34,3 +34,9 @@ export class InvalidScheduleError extends BookingsDomainError {
     super('A data da reserva tem de ser no futuro');
   }
 }
+
+export class IdempotencyKeyReusedError extends BookingsDomainError {
+  constructor() {
+    super('Esta Idempotency-Key já foi usada com outro pedido');
+  }
+}
