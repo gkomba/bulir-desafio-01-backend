@@ -1,2 +1,227 @@
-# bulir-desafio-01-backend
-Este repositório armazena o codigo fonte do desafio 01
+# Bulir — API de Reservas (Desafio 01)
+
+API RESTful para uma plataforma onde **clientes** reservam **serviços** de **prestadores**. Cada reserva move saldo do cliente para o prestador de forma atómica, e o histórico fica guardado.
+
+- **Stack:** Node.js 22, NestJS 12, TypeScript, PostgreSQL 16, Prisma 7, JWT em cookies http-only, Vitest.
+- **Documentação interativa:** Scalar em `http://localhost:3000/docs` (gerada do código, sempre atualizada).
+
+## Funcionalidades
+
+- Registo de utilizadores (Cliente ou Prestador) com NIF e e-mail únicos.
+- Autenticação com JWT: access token de 15 minutos e refresh token de 30 dias, ambos em cookies http-only.
+- Recuperação de senha por e-mail (Resend).
+- Prestadores gerem os seus serviços (criar, listar, alterar, remover).
+- Clientes reservam serviços com verificação de saldo. Os saldos do cliente e do prestador são atualizados numa única transação.
+- Cancelar (devolve o valor), reagendar e concluir reservas, com regras de permissão.
+- Histórico de reservas com filtro por estado e paginação.
+- Depósito de saldo, só para testes, porque o desafio não define como o cliente obtém saldo.
+
+## Arranque rápido (Docker)
+
+Precisa de Docker com Compose.
+
+```bash
+cp .env.example .env
+# edite o .env: pelo menos JWT_SECRET (openssl rand -hex 32) e RESEND_API_KEY
+docker compose up --build
+```
+
+Isto sobe o PostgreSQL, aplica as migrações e arranca a API em modo de desenvolvimento, com hot reload. Depois:
+
+- API: `http://localhost:3000/v1/...`
+- Documentação: `http://localhost:3000/docs`
+
+Se as portas 3000 ou 5432 já estiverem ocupadas, mude `PORT` e `DB_PORT` no `.env`.
+
+Para apagar também os dados: `docker compose down -v`.
+
+## Correr sem Docker
+
+Precisa de Node 22 (`.nvmrc`) e de um PostgreSQL.
+
+```bash
+cp .env.example .env              # ajuste DATABASE_URL, JWT_SECRET, ...
+npm ci                            # gera também o cliente do Prisma
+npx prisma migrate deploy         # aplica as migrações
+npm run start:dev
+```
+
+Pode usar só a base de dados do Compose: `docker compose up db`.
+
+## Variáveis de ambiente
+
+| Variável | Descrição |
+| --- | --- |
+| `PORT` | Porta da API (por defeito 3000). |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Credenciais do Postgres usadas pelo Compose. |
+| `DB_PORT` | Porta do Postgres exposta no host (dev). |
+| `DATABASE_URL` | Ligação à base de dados. No Compose é calculada a partir das variáveis acima. |
+| `JWT_SECRET` | Segredo de assinatura do access token. Obrigatório. Gere com `openssl rand -hex 32`. |
+| `FRONTEND_URL` | Base do link enviado no e-mail de recuperação de senha. Obrigatório. |
+| `RESEND_API_KEY` | Chave da API do Resend. Obrigatória. |
+| `MAIL_FROM` | Remetente. Com `onboarding@resend.dev` só se entrega ao dono da conta Resend. |
+
+O `.env` nunca é versionado. Só o `.env.example`, com placeholders.
+
+## API
+
+Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas, está em `/docs`.
+
+| Método e rota | Quem | Descrição |
+| --- | --- | --- |
+| `POST /auth/register` | público | Regista um utilizador. |
+| `POST /auth/login` | público | Autentica e define os cookies. |
+| `POST /auth/refresh` | cookie de refresh | Roda o refresh token e emite novos cookies. |
+| `POST /auth/logout` | público | Revoga o refresh token e limpa os cookies. |
+| `GET /auth/me` | autenticado | Utilizador atual, com o saldo. |
+| `POST /auth/forgot-password` | público | Envia o e-mail de recuperação. Responde sempre 202. |
+| `POST /auth/reset-password` | público | Define a nova senha com o token do e-mail. |
+| `POST /users/me/deposit` | cliente | Credita saldo (só para testes). |
+| `POST /services` | prestador | Cria um serviço. |
+| `GET /services`, `GET /services/:id` | autenticado | Lista (paginada, filtro `providerId`) e consulta. |
+| `PATCH /services/:id`, `DELETE /services/:id` | prestador dono | Altera e remove. |
+| `POST /bookings` | cliente | Cria uma reserva e move o saldo. |
+| `GET /bookings`, `GET /bookings/:id` | autenticado | Histórico (filtro `status`, paginado) e detalhe. |
+| `PATCH /bookings/:id` | cliente dono | Reagenda uma reserva ativa. |
+| `POST /bookings/:id/cancel` | cliente dono | Cancela e devolve o valor. |
+| `POST /bookings/:id/complete` | prestador do serviço | Marca como concluída. |
+
+### Exemplo
+
+```bash
+B=http://localhost:3000/v1
+J='Content-Type: application/json'
+
+# Prestador: registar, entrar e criar um serviço (preço em cêntimos)
+curl -s -H "$J" $B/auth/register -d '{"fullName":"Pedro Prestador","nif":"111111111","email":"p@exemplo.com","password":"senha-forte-123","role":"PROVIDER"}'
+curl -s -c p.jar -H "$J" $B/auth/login -d '{"email":"p@exemplo.com","password":"senha-forte-123"}'
+curl -s -b p.jar -H "$J" $B/services -d '{"name":"Corte de cabelo","description":"Corte masculino","priceCents":10000}'
+
+# Cliente: registar, entrar, carregar saldo e reservar
+curl -s -H "$J" $B/auth/register -d '{"fullName":"Carla Cliente","nif":"222222222","email":"c@exemplo.com","password":"senha-forte-123","role":"CLIENT"}'
+curl -s -c c.jar -H "$J" $B/auth/login -d '{"email":"c@exemplo.com","password":"senha-forte-123"}'
+curl -s -b c.jar -H "$J" $B/users/me/deposit -d '{"amountCents":50000}'
+curl -s -b c.jar -H "$J" $B/bookings -d '{"serviceId":"<id do serviço>","scheduledAt":"2026-12-01T10:00:00Z"}'
+curl -s -b c.jar $B/auth/me          # saldo do cliente: 40000
+curl -s -b p.jar $B/auth/me          # saldo do prestador: 10000
+```
+
+Os valores monetários são sempre **inteiros em cêntimos** (`priceCents`, `balanceCents`), para evitar erros de vírgula flutuante.
+
+### Códigos de erro
+
+| Código | Quando |
+| --- | --- |
+| 400 | Corpo, parâmetros ou query inválidos, campos desconhecidos, data no passado. |
+| 401 | Sem sessão, token inválido ou expirado, credenciais erradas. |
+| 403 | Perfil sem permissão (por exemplo, um cliente a criar um serviço) ou prestador que não é o dono. |
+| 404 | Recurso inexistente, ou reserva de que o utilizador não é participante. |
+| 409 | E-mail ou NIF já registado, ou reserva que já não está ativa. |
+| 422 | Saldo insuficiente, ou depósito acima do limite de saldo. |
+| 429 | Limite de pedidos excedido. |
+
+## Autenticação
+
+- O `POST /auth/login` define dois cookies `HttpOnly` e `SameSite=Strict`:
+  - `access_token`, 15 minutos, enviado a todas as rotas;
+  - `refresh_token`, 30 dias, enviado só a `/v1/auth`.
+- Quando o access token expira, a API responde 401. O cliente chama `POST /auth/refresh`, que emite um par novo.
+- O refresh token é aleatório e guardado só como hash. **Roda a cada uso**, e se um token já usado for reapresentado, todas as sessões desse utilizador são revogadas. Por isso o frontend não deve fazer vários `refresh` em paralelo: deve partilhar uma única chamada.
+- Redefinir a senha revoga as sessões abertas. Um access token já emitido vale até expirar (15 minutos).
+- Nos controllers, o utilizador autenticado vem do token através do decorator `@User()`, sem o cliente enviar o id. Há também `@Public()` e `@Roles(...)`.
+- Em produção os cookies levam `Secure`, por isso a API tem de estar atrás de HTTPS.
+
+## Regras de negócio e integridade
+
+- **Criar reserva:** só clientes. Numa transação, debita o cliente com `UPDATE ... WHERE balanceCents >= preço`, credita o prestador e grava a reserva. O débito condicional impede que pedidos simultâneos gastem o mesmo saldo.
+- **Cancelar:** só o cliente dono, com a reserva ativa. Devolve o valor ao cliente e retira-o ao prestador. A transição `CONFIRMED` para `CANCELLED` só acontece uma vez, por isso o valor nunca é devolvido em duplicado.
+- **Concluir:** só o prestador do serviço. Não mexe em saldos, porque o pagamento acontece na reserva.
+- **Reagendar:** só o cliente dono, com a reserva ativa e para uma data futura.
+- **Estados:** `CONFIRMED`, `COMPLETED` e `CANCELLED`.
+- A reserva guarda o nome e o preço do serviço no momento da compra. Mudar ou remover o serviço não altera o histórico (a remoção é lógica, com `deletedAt`).
+- A base de dados garante o resto, com `CHECK (balanceCents >= 0)` e `CHECK (priceCents > 0)`.
+- Quem não é participante de uma reserva recebe 404, para não revelar que ela existe.
+
+## Arquitetura
+
+Módulos por funcionalidade, cada um em quatro camadas. As dependências apontam para dentro, e as regras de negócio só dependem de portas (classes abstratas).
+
+```
+src/
+  app.module.ts, app.setup.ts, docs.setup.ts, main.ts
+  shared/database/            PrismaService
+  modules/
+    auth/ | users/ | services/ | bookings/
+      domain/                 entidades, portas (repositórios, hasher, tokens, e-mail), erros
+      application/            casos de uso: uma classe por ação
+      infrastructure/         Prisma, bcrypt, JWT, crypto, Resend (implementam as portas)
+      presentation/           controllers, DTOs, guards, decorators, filtros de erros
+      testing/                implementações em memória e contextos de teste
+prisma/                       schema e migrações
+test/                         e2e (e2e-spec) e integração (int-spec)
+```
+
+- Padrão Repository: o Prisma só aparece nas classes `Prisma*Repository`.
+- Os casos de uso lançam erros de domínio. Um filtro por módulo traduz-os para HTTP.
+- Os casos de uso levam `@Injectable()` do Nest, o único acoplamento ao framework nessa camada.
+
+## Segurança
+
+- Senhas com bcrypt (12 rounds), e resposta igual para e-mail inexistente e senha errada.
+- Cookies `HttpOnly` e `SameSite=Strict` (mitiga CSRF), `Secure` em produção.
+- `helmet`, validação global com whitelist (rejeita campos desconhecidos) e Prisma com queries parametrizadas (sem SQL injection).
+- Rate limit global de 100 pedidos por minuto por IP. Mais estrito em `login` (5), `refresh` (20), `forgot-password` (3) e `reset-password` (5).
+- Tokens de recuperação de senha de uso único, com 15 minutos de validade, guardados só como hash.
+- `forgot-password` responde sempre 202, para não revelar que contas existem.
+
+## Testes
+
+```bash
+npm run lint:ci       # lint
+npm run test:ci       # unitários, com cobertura
+npm run test:e2e      # e2e: a aplicação inteira com repositórios em memória
+npm run test:int      # integração e concorrência com um Postgres real
+```
+
+- **Unitários:** um spec por caso de uso, mais DTOs, guards, decorator, cookies, filtros e infraestrutura.
+- **e2e:** permissões, cookies, expiração de tokens, histórico e regras de saldo, sem base de dados.
+- **Integração (`test:int`):** corre contra um Postgres real e prova a atomicidade do saldo, por exemplo 10 reservas em paralelo com saldo para uma, e cancelamentos simultâneos. Fica ignorado se não houver `DATABASE_URL`, e não corre no `test:ci`:
+
+  ```bash
+  docker compose up -d db
+  DATABASE_URL=postgresql://bulir:bulir@localhost:5432/bulir npx prisma migrate deploy
+  DATABASE_URL=postgresql://bulir:bulir@localhost:5432/bulir npm run test:int
+  ```
+
+  Use uma base de dados descartável, porque os testes criam utilizadores.
+
+## Docker
+
+| Ficheiro | Para quê |
+| --- | --- |
+| `docker-compose.yml` | **Desenvolvimento:** hot reload, `src` montado por volume, Postgres exposto em `DB_PORT`. |
+| `docker-compose.prod.yml` | **Produção:** imagem mínima, sem root, Postgres sem porta publicada e migrações como passo separado. |
+| `Dockerfile` | Estágios `dev`, `migrate`, `build` e `prod`. |
+
+Produção:
+
+```bash
+# defina as variáveis no ambiente ou num .env (JWT_SECRET, FRONTEND_URL, RESEND_API_KEY, POSTGRES_*)
+docker compose -f docker-compose.prod.yml up --build -d
+```
+
+A ordem é: Postgres saudável, depois `migrate` (`prisma migrate deploy`) e, só se terminar com sucesso, a API. A imagem de produção não leva a CLI do Prisma nem as dependências de desenvolvimento.
+
+## Decisões e limitações
+
+- **PostgreSQL em vez de NoSQL:** as reservas precisam de transações ACID e de restrições de integridade.
+- **Depósito:** é um endpoint de teste que adicionei. O desafio não diz como o cliente obtém saldo.
+- **Sem idempotência:** dois `POST /bookings` iguais criam duas reservas.
+- **Saldo do prestador sem teto:** só estouraria o inteiro de 32 bits com cerca de 21 milhões de kwanzas acumulados.
+- **Sem health check:** a API não expõe `/health`, por isso o Compose de produção não define healthcheck para ela.
+
+## Resolução de problemas
+
+- **`address already in use`:** mude `PORT` ou `DB_PORT` no `.env`.
+- **`npm install` falha com `edgesOut`:** é um erro do npm 10 com os peer dependencies. O `.npmrc` do projeto já define `legacy-peer-deps=true`.
+- **`EACCES` em `src/generated` depois de usar o Docker:** o Compose pode ter criado essa pasta como root. Apague-a (`sudo rm -rf src/generated`) e corra `npm install`.
