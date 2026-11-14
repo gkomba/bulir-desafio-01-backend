@@ -40,3 +40,11 @@ export class IdempotencyKeyReusedError extends BookingsDomainError {
     super('Esta Idempotency-Key já foi usada com outro pedido');
   }
 }
+
+export class ProviderBalanceLimitError extends BookingsDomainError {
+  constructor() {
+    super(
+      'O prestador atingiu o limite de saldo e não pode receber esta reserva',
+    );
+  }
+}

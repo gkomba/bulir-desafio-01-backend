@@ -17,6 +17,7 @@ import {
   IdempotencyKeyReusedError,
   InsufficientBalanceError,
   InvalidScheduleError,
+  ProviderBalanceLimitError,
 } from '../domain/bookings.errors.js';
 
 /** Traduz os erros de domínio para respostas HTTP. */
@@ -27,7 +28,10 @@ export function toHttpException(error: BookingsDomainError): HttpException {
   ) {
     return new NotFoundException(error.message);
   }
-  if (error instanceof InsufficientBalanceError) {
+  if (
+    error instanceof InsufficientBalanceError ||
+    error instanceof ProviderBalanceLimitError
+  ) {
     return new UnprocessableEntityException(error.message);
   }
   if (

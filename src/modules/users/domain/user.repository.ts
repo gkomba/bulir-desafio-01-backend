@@ -1,7 +1,11 @@
 import type { NewUser, UserEntity } from './user.entity.js';
 
-/** Limite do saldo: deixa folga num inteiro de 32 bits para devoluções e pagamentos. */
-export const MAX_BALANCE_CENTS = 1_000_000_000;
+/**
+ * Teto do saldo de cada utilizador: 50 000 000,00 Kz, em cêntimos. Aplica-se
+ * ao que entra por pagamentos e por reservas. Os reembolsos de cancelamento não
+ * são limitados, para o cliente nunca perder dinheiro.
+ */
+export const MAX_BALANCE_CENTS = 5_000_000_000;
 
 export abstract class UserRepository {
   abstract findById(id: string): Promise<UserEntity | null>;

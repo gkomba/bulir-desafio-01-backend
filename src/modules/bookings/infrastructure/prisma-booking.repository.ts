@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { MAX_BALANCE_CENTS } from '../../users/domain/user.repository.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type { BookingEntity, NewBooking } from '../domain/booking.entity.js';
 import {
@@ -9,6 +10,9 @@ import {
   type PlaceResult,
   type TransitionResult,
 } from '../domain/booking.repository.js';
+
+/** Faz rebentar a transação para desfazer o débito do cliente. */
+class ProviderLimitSignal extends Error {}
 
 @Injectable()
 export class PrismaBookingRepository extends BookingRepository {
@@ -64,14 +68,23 @@ export class PrismaBookingRepository extends BookingRepository {
         });
         if (debited.count === 0) return { status: 'insufficient_balance' };
 
-        await tx.user.update({
-          where: { id: data.providerId },
+        // O crédito ao prestador é condicional ao teto de saldo. Se não couber,
+        // a transação inteira é revertida, incluindo o débito ao cliente.
+        const credited = await tx.user.updateMany({
+          where: {
+            id: data.providerId,
+            balanceCents: { lte: MAX_BALANCE_CENTS - data.priceCents },
+          },
           data: { balanceCents: { increment: data.priceCents } },
         });
+        if (credited.count === 0) throw new ProviderLimitSignal();
         const booking = await tx.booking.create({ data });
         return { status: 'placed', booking };
       });
     } catch (error) {
+      if (error instanceof ProviderLimitSignal) {
+        return { status: 'provider_balance_limit' };
+      }
       const duplicate =
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002' &&

@@ -25,7 +25,9 @@ export type PlaceResult =
   | { status: 'placed'; booking: BookingEntity }
   /** A Idempotency-Key já tinha criado esta reserva: nada foi cobrado de novo. */
   | { status: 'replayed'; booking: BookingEntity }
-  | { status: 'insufficient_balance' };
+  | { status: 'insufficient_balance' }
+  /** Receber o valor levaria o saldo do prestador acima do teto. */
+  | { status: 'provider_balance_limit' };
 
 export type TransitionResult =
   { status: 'done'; booking: BookingEntity } | { status: 'not_active' };

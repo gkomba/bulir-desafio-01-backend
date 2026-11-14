@@ -7,6 +7,7 @@ import {
   IdempotencyKeyReusedError,
   InsufficientBalanceError,
   InvalidScheduleError,
+  ProviderBalanceLimitError,
 } from '../domain/bookings.errors.js';
 
 export interface PlaceBookingInput {
@@ -59,6 +60,8 @@ export class PlaceBooking {
     switch (result.status) {
       case 'insufficient_balance':
         throw new InsufficientBalanceError();
+      case 'provider_balance_limit':
+        throw new ProviderBalanceLimitError();
       case 'replayed':
         // Pedido simultâneo com a mesma chave: o outro é que criou a reserva.
         return this.replay(result.booking, input);
