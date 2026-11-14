@@ -15,7 +15,7 @@ export function setupDocs(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('Bulir - API de Reservas')
     .setDescription(
-      'Autenticação por cookies http-only: `access_token` (15 minutos) e `refresh_token` (30 dias, rota /v1/auth/refresh), definidos no login.',
+      'Autenticação por cookies http-only: `access_token` (15 minutos) e `refresh_token` (30 dias, rota /v1/auth/refresh), definidos no login. Moeda: Kwanza (AOA). Os valores monetários (`priceCents`, `balanceCents`, `amountCents`) são inteiros em cêntimos de Kwanza: 100 = 1,00 Kz.',
     )
     .setVersion('1.0')
     .addCookieAuth(ACCESS_COOKIE_NAME)

@@ -3,6 +3,7 @@
 API RESTful para uma plataforma onde **clientes** reservam **serviços** de **prestadores**. Cada reserva move saldo do cliente para o prestador de forma atómica, e o histórico fica guardado.
 
 - **Stack:** Node.js 22, NestJS 12, TypeScript, PostgreSQL 16, Prisma 7, JWT em cookies http-only, Vitest.
+- **Moeda:** Kwanza (AOA). Todos os valores monetários são inteiros em cêntimos de Kwanza: `100` = 1,00 Kz.
 - **Documentação interativa:** Scalar em `http://localhost:3000/docs` (gerada do código, sempre atualizada).
 
 ## Funcionalidades
@@ -62,8 +63,8 @@ SEED_API_URL=http://localhost:4000/v1 npm run seed   # se a API não estiver na 
 | --- | --- | --- |
 | `barbeiro@seed.bulir.dev` | prestador | Corte de cabelo e Barba |
 | `massagista@seed.bulir.dev` | prestador | Massagem relaxante e Massagem desportiva |
-| `ana@seed.bulir.dev` | cliente | Saldo inicial de 5 000 000 cêntimos e 3 reservas (confirmada, cancelada e concluída) |
-| `bruno@seed.bulir.dev` | cliente | Saldo inicial de 200 000 cêntimos, sem reservas |
+| `ana@seed.bulir.dev` | cliente | Saldo inicial de 50 000,00 Kz (5 000 000 cêntimos) e 3 reservas (confirmada, cancelada e concluída) |
+| `bruno@seed.bulir.dev` | cliente | Saldo inicial de 2 000,00 Kz (200 000 cêntimos), sem reservas |
 
 Todas usam a senha `Senha-Segura-123`.
 
@@ -116,7 +117,7 @@ Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas,
 B=http://localhost:3000/v1
 J='Content-Type: application/json'
 
-# Prestador: registar, entrar e criar um serviço (preço em cêntimos)
+# Prestador: registar, entrar e criar um serviço (preço em cêntimos de Kwanza: 10000 = 100,00 Kz)
 curl -s -H "$J" $B/auth/register -d '{"fullName":"Pedro Prestador","nif":"111111111","email":"p@exemplo.com","password":"senha-forte-123","role":"PROVIDER"}'
 curl -s -c p.jar -H "$J" $B/auth/login -d '{"email":"p@exemplo.com","password":"senha-forte-123"}'
 curl -s -b p.jar -H "$J" $B/services -d '{"name":"Corte de cabelo","description":"Corte masculino","priceCents":10000}'
@@ -130,7 +131,7 @@ curl -s -b c.jar $B/auth/me          # saldo do cliente: 40000
 curl -s -b p.jar $B/auth/me          # saldo do prestador: 10000
 ```
 
-Os valores monetários são sempre **inteiros em cêntimos** (`priceCents`, `balanceCents`), para evitar erros de vírgula flutuante.
+Todos os valores monetários estão em **Kwanza (AOA)** e são sempre **inteiros em cêntimos de Kwanza** (`priceCents`, `balanceCents`, `amountCents`), para evitar erros de vírgula flutuante. Por exemplo, `priceCents: 500000` é 5 000,00 Kz, e para mostrar o valor basta dividir por 100. A API só trabalha com uma moeda e não devolve o código dela em cada resposta.
 
 ### Códigos de erro
 
@@ -159,8 +160,8 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 - **Resultado:** aprovado devolve **201**, e o pagamento fica `SUCCEEDED` com uma referência `SIM-XXXXXXXX`. Recusado devolve **402**, o pagamento fica `FAILED` com o motivo e o saldo não muda. Se o pedido repetido apanhar um pagamento ainda em curso (`PENDING`), devolve **202**.
 - **Testar falhas:** o campo opcional `testScenario` escolhe o resultado do simulador, `SUCCESS` (por defeito), `DECLINED` ou `GATEWAY_ERROR`. Um gateway real ignoraria este campo.
 - **Idempotency-Key** (opcional, 1 a 64 caracteres `A-Z a-z 0-9 _ -`): repetir o pedido devolve o mesmo pagamento (200, com o cabeçalho `Idempotent-Replayed: true`) e nunca credita duas vezes. A mesma chave com outro valor ou método devolve 409.
-- **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 1 000 000 000 cêntimos: acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
-- Valor entre 1 e 100 000 000 cêntimos por pagamento, e no máximo 10 pagamentos por minuto.
+- **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 1 000 000 000 cêntimos (10 000 000,00 Kz): acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
+- Valor entre 1 e 100 000 000 cêntimos (0,01 Kz a 1 000 000,00 Kz) por pagamento, e no máximo 10 pagamentos por minuto.
 - `GET /payments` e `GET /payments/:id` mostram o histórico do cliente. Só clientes pagam, e os prestadores recebem 403.
 
 ## Autenticação
