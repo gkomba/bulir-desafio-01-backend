@@ -94,7 +94,7 @@ Todas as rotas têm o prefixo `/v1`, exceto `GET /health`. A documentação comp
 | Método e rota                                 | Quem                 | Descrição                                                          |
 | --------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
 | `POST /auth/register`                         | público              | Regista um utilizador. Prestadores enviam também o `nif`; clientes não. |
-| `POST /auth/login`                            | público              | Autentica e define os cookies.                                     |
+| `POST /auth/login`                            | público              | Autentica com `email` ou `nif` (só prestadores) e a senha, e define os cookies. |
 | `POST /auth/refresh`                          | cookie de refresh    | Roda o refresh token e emite novos cookies.                        |
 | `POST /auth/logout`                           | público              | Revoga o refresh token e limpa os cookies.                         |
 | `GET /auth/me`                                | autenticado          | Utilizador atual, com o saldo.                                     |
@@ -175,6 +175,10 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 - Redefinir a senha revoga as sessões abertas. Um access token já emitido vale até expirar (15 minutos).
 - Nos controllers, o utilizador autenticado vem do token através do decorator `@User()`, sem o cliente enviar o id. Há também `@Public()` e `@Roles(...)`.
 - Em produção os cookies levam `Secure`, por isso a API tem de estar atrás de HTTPS.
+
+### Login por NIF
+
+O `POST /auth/login` aceita `{ "email", "password" }` ou `{ "nif", "password" }`, nunca os dois no mesmo pedido (`400`). Só os prestadores têm NIF, por isso um cliente só entra com o e-mail. O NIF é normalizado como no registo (sem espaços e em maiúsculas). Uma senha errada, um e-mail inexistente e um NIF inexistente dão o mesmo `401`, para não revelar que contas existem.
 
 ## Regras de negócio e integridade
 
