@@ -89,7 +89,7 @@ O `.env` nunca é versionado. Só o `.env.example`, com placeholders.
 
 ## API
 
-Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas, está em `/docs`.
+Todas as rotas têm o prefixo `/v1`, exceto `GET /health`. A documentação completa, com os esquemas, está em `/docs`.
 
 | Método e rota                                 | Quem                 | Descrição                                                          |
 | --------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
@@ -110,6 +110,7 @@ Todas as rotas têm o prefixo `/v1`. A documentação completa, com os esquemas,
 | `PATCH /bookings/:id`                         | cliente dono         | Reagenda uma reserva ativa.                                        |
 | `POST /bookings/:id/cancel`                   | cliente dono         | Cancela e devolve o valor.                                         |
 | `POST /bookings/:id/complete`                 | prestador do serviço | Marca como concluída.                                              |
+| `GET /health` (sem `/v1`)                     | público              | Estado da API e da base de dados (200, ou 503 se esta falhar).     |
 
 ### Exemplo
 
@@ -254,7 +255,7 @@ Produção:
 docker compose -f docker-compose.prod.yml up --build -d
 ```
 
-A ordem é: Postgres saudável, depois `migrate` (`prisma migrate deploy`) e, só se terminar com sucesso, a API. A imagem de produção não leva a CLI do Prisma nem as dependências de desenvolvimento.
+A ordem é: Postgres saudável, depois `migrate` (`prisma migrate deploy`) e, só se terminar com sucesso, a API. O Compose de produção define um healthcheck da API sobre `GET /health` (a cada 15 s, 3 falhas seguidas dão `unhealthy`). A imagem de produção não leva a CLI do Prisma nem as dependências de desenvolvimento.
 
 ## Decisões e limitações
 
@@ -262,7 +263,6 @@ A ordem é: Postgres saudável, depois `migrate` (`prisma migrate deploy`) e, s�
 - **Pagamentos simulados:** o desafio não diz como o cliente obtém saldo, por isso há um simulador. Está atrás da porta `PaymentGateway`: para cobrar a sério troca-se só a implementação em `payments/infrastructure`, sem tocar nas regras de negócio.
 - **Sem idempotência nas reservas:** dois `POST /bookings` iguais criam duas reservas. Nos pagamentos já existe `Idempotency-Key`.
 - **Saldo do prestador sem teto:** só estouraria o inteiro de 32 bits com cerca de 21 milhões de kwanzas acumulados.
-- **Sem health check:** a API não expõe `/health`, por isso o Compose de produção não define healthcheck para ela.
 
 ## Resolução de problemas
 
