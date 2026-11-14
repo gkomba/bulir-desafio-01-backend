@@ -5,13 +5,15 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Req,
   Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
-import { AUTH_COOKIE_MAX_AGE_MS, AUTH_COOKIE_NAME } from './auth.constants.js';
+import type { Request, Response } from 'express';
+import { ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME } from './auth.constants.js';
+import { clearAuthCookies, setAuthCookies } from './auth.cookies.js';
 import { AuthService, type PublicUser } from './auth.service.js';
 import { Public } from './decorators/public.decorator.js';
 import { User } from './decorators/user.decorator.js';
@@ -42,14 +44,28 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<PublicUser> {
-    const { token, user } = await this.auth.login(dto);
-    res.cookie(AUTH_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: this.config.get('NODE_ENV') === 'production',
-      maxAge: AUTH_COOKIE_MAX_AGE_MS,
-    });
+    const { tokens, user } = await this.auth.login(dto);
+    setAuthCookies(res, tokens, this.isProduction());
     return user;
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('refresh')
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    try {
+      const tokens = await this.auth.refresh(
+        req.cookies?.[REFRESH_COOKIE_NAME],
+      );
+      setAuthCookies(res, tokens, this.isProduction());
+    } catch (error) {
+      clearAuthCookies(res, this.isProduction());
+      throw error;
+    }
   }
 
   @Public()
@@ -68,19 +84,24 @@ export class AuthController {
     await this.auth.resetPassword(dto);
   }
 
+  @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
   @Post('logout')
-  logout(@Res({ passthrough: true }) res: Response): void {
-    res.clearCookie(AUTH_COOKIE_NAME, {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: this.config.get('NODE_ENV') === 'production',
-    });
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logout(req.cookies?.[REFRESH_COOKIE_NAME]);
+    clearAuthCookies(res, this.isProduction());
   }
 
-  @ApiCookieAuth(AUTH_COOKIE_NAME)
+  @ApiCookieAuth(ACCESS_COOKIE_NAME)
   @Get('me')
   me(@User('id') userId: string): Promise<PublicUser> {
     return this.auth.me(userId);
+  }
+
+  private isProduction(): boolean {
+    return this.config.get('NODE_ENV') === 'production';
   }
 }

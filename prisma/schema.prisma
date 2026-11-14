@@ -23,6 +23,7 @@ model User {
   updatedAt    DateTime @updatedAt
 
   passwordResets PasswordResetToken[]
+  refreshTokens  RefreshToken[]
 
   @@map("users")
 }
@@ -39,4 +40,18 @@ model PasswordResetToken {
 
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
 }

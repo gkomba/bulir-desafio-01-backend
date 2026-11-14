@@ -14,10 +14,13 @@ import { MailService } from '../mail/mail.service.js';
 import type { UserEntity } from '../users/user.entity.js';
 import { UserRepository } from '../users/user.repository.js';
 import type { JwtPayload } from './auth-user.js';
+import { REFRESH_TOKEN_TTL_MS } from './auth.constants.js';
+import type { SessionTokens } from './auth.cookies.js';
 import type { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { RefreshTokenRepository } from './refresh-token/refresh-token.repository.js';
 import { PasswordResetRepository } from './password-reset/password-reset.repository.js';
 
 const BCRYPT_ROUNDS = 12;
@@ -38,6 +41,7 @@ export class AuthService {
     private readonly users: UserRepository,
     private readonly jwt: JwtService,
     private readonly passwordResets: PasswordResetRepository,
+    private readonly refreshTokens: RefreshTokenRepository,
     private readonly mail: MailService,
     private readonly config: ConfigService,
   ) {}
@@ -57,7 +61,9 @@ export class AuthService {
     return this.toPublic(user);
   }
 
-  async login(dto: LoginDto): Promise<{ token: string; user: PublicUser }> {
+  async login(
+    dto: LoginDto,
+  ): Promise<{ tokens: SessionTokens; user: PublicUser }> {
     const user = await this.users.findByEmail(dto.email);
     const valid = await bcrypt.compare(
       dto.password,
@@ -66,11 +72,39 @@ export class AuthService {
     if (!user || !valid) {
       throw new UnauthorizedException('Credenciais inválidas');
     }
-    const payload: JwtPayload = { sub: user.id, role: user.role };
+    const refreshToken = this.newRefreshToken();
+    await this.refreshTokens.create({
+      userId: user.id,
+      tokenHash: sha256(refreshToken),
+      expiresAt: this.refreshExpiry(),
+    });
     return {
-      token: await this.jwt.signAsync(payload),
+      tokens: { accessToken: await this.signAccess(user), refreshToken },
       user: this.toPublic(user),
     };
+  }
+
+  async refresh(currentToken: string | undefined): Promise<SessionTokens> {
+    if (!currentToken) throw new UnauthorizedException('Sessão inválida');
+
+    const refreshToken = this.newRefreshToken();
+    const result = await this.refreshTokens.rotate(
+      sha256(currentToken),
+      { tokenHash: sha256(refreshToken), expiresAt: this.refreshExpiry() },
+      new Date(),
+    );
+    if (result.status !== 'rotated') {
+      throw new UnauthorizedException('Sessão inválida');
+    }
+
+    const user = await this.users.findById(result.userId);
+    if (!user) throw new UnauthorizedException('Sessão inválida');
+    return { accessToken: await this.signAccess(user), refreshToken };
+  }
+
+  async logout(currentToken: string | undefined): Promise<void> {
+    if (!currentToken) return;
+    await this.refreshTokens.revoke(sha256(currentToken), new Date());
   }
 
   async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
@@ -94,18 +128,33 @@ export class AuthService {
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
-    const ok = await this.passwordResets.consume(
+    const userId = await this.passwordResets.consume(
       sha256(dto.token),
       passwordHash,
       new Date(),
     );
-    if (!ok) throw new BadRequestException('Token inválido ou expirado');
+    if (!userId) throw new BadRequestException('Token inválido ou expirado');
+    // Termina todas as sessões abertas: o refresh deixa de funcionar.
+    await this.refreshTokens.revokeAllForUser(userId, new Date());
   }
 
   async me(id: string): Promise<PublicUser> {
     const user = await this.users.findById(id);
     if (!user) throw new NotFoundException('Utilizador não encontrado');
     return this.toPublic(user);
+  }
+
+  private signAccess(user: UserEntity): Promise<string> {
+    const payload: JwtPayload = { sub: user.id, role: user.role };
+    return this.jwt.signAsync(payload);
+  }
+
+  private newRefreshToken(): string {
+    return randomBytes(32).toString('hex');
+  }
+
+  private refreshExpiry(): Date {
+    return new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
   }
 
   private toPublic({ passwordHash: _omit, ...rest }: UserEntity): PublicUser {

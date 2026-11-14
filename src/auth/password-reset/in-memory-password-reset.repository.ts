@@ -23,11 +23,11 @@ export class InMemoryPasswordResetRepository extends PasswordResetRepository {
     tokenHash: string,
     newPasswordHash: string,
     now: Date,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const token = this.tokens.find((t) => t.tokenHash === tokenHash);
-    if (!token || token.usedAt || token.expiresAt <= now) return false;
+    if (!token || token.usedAt || token.expiresAt <= now) return null;
     token.usedAt = now;
     await this.users.updatePasswordHash(token.userId, newPasswordHash);
-    return true;
+    return token.userId;
   }
 }

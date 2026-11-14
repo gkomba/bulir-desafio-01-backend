@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import helmet from 'helmet';
-import { AUTH_COOKIE_NAME } from './auth/auth.constants.js';
+import { ACCESS_COOKIE_NAME } from './auth/auth.constants.js';
 
 export const DOCS_PATH = '/docs';
 
@@ -15,10 +15,10 @@ export function setupDocs(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('Bulir - API de Reservas')
     .setDescription(
-      'Autenticação por cookie http-only (`access_token`), definido no login.',
+      'Autenticação por cookies http-only: `access_token` (15 minutos) e `refresh_token` (30 dias, rota /v1/auth/refresh), definidos no login.',
     )
     .setVersion('1.0')
-    .addCookieAuth(AUTH_COOKIE_NAME)
+    .addCookieAuth(ACCESS_COOKIE_NAME)
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

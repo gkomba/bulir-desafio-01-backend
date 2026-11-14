@@ -8,7 +8,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import type { AuthUser, JwtPayload } from '../auth-user.js';
-import { AUTH_COOKIE_NAME } from '../auth.constants.js';
+import { ACCESS_COOKIE_NAME } from '../auth.constants.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 
 @Injectable()
@@ -28,7 +28,7 @@ export class JwtAuthGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<Request & { user?: AuthUser }>();
-    const token = request.cookies?.[AUTH_COOKIE_NAME];
+    const token = request.cookies?.[ACCESS_COOKIE_NAME];
     if (typeof token !== 'string' || token === '') {
       throw new UnauthorizedException('Não autenticado');
     }

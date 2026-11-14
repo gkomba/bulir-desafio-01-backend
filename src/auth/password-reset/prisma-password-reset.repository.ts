@@ -19,14 +19,14 @@ export class PrismaPasswordResetRepository extends PasswordResetRepository {
     tokenHash: string,
     newPasswordHash: string,
     now: Date,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     return this.prisma.$transaction(async (tx) => {
       // updateMany condicional garante que só uma chamada consome o token.
       const claimed = await tx.passwordResetToken.updateMany({
         where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
         data: { usedAt: now },
       });
-      if (claimed.count === 0) return false;
+      if (claimed.count === 0) return null;
 
       const token = await tx.passwordResetToken.findUniqueOrThrow({
         where: { tokenHash },
@@ -36,7 +36,7 @@ export class PrismaPasswordResetRepository extends PasswordResetRepository {
         where: { id: token.userId },
         data: { passwordHash: newPasswordHash },
       });
-      return true;
+      return token.userId;
     });
   }
 }

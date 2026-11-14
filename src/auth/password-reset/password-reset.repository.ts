@@ -9,11 +9,12 @@ export abstract class PasswordResetRepository {
 
   /**
    * Consome o token e atualiza a senha numa única transação.
-   * Devolve false se o token não existir, tiver expirado ou já tiver sido usado.
+   * Devolve o id do utilizador, ou null se o token não existir, tiver
+   * expirado ou já tiver sido usado.
    */
   abstract consume(
     tokenHash: string,
     newPasswordHash: string,
     now: Date,
-  ): Promise<boolean>;
+  ): Promise<string | null>;
 }
