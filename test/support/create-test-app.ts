@@ -12,6 +12,8 @@ import { InMemoryPasswordResetRepository } from '../../src/modules/auth/testing/
 import { InMemoryRefreshTokenRepository } from '../../src/modules/auth/testing/in-memory-refresh-token.repository.js';
 import { BookingRepository } from '../../src/modules/bookings/domain/booking.repository.js';
 import { InMemoryBookingRepository } from '../../src/modules/bookings/testing/in-memory-booking.repository.js';
+import { PaymentRepository } from '../../src/modules/payments/domain/payment.repository.js';
+import { InMemoryPaymentRepository } from '../../src/modules/payments/testing/in-memory-payment.repository.js';
 import { ServiceRepository } from '../../src/modules/services/domain/service.repository.js';
 import { InMemoryServiceRepository } from '../../src/modules/services/testing/in-memory-service.repository.js';
 import { UserRepository } from '../../src/modules/users/domain/user.repository.js';
@@ -43,6 +45,8 @@ export async function createTestApp(): Promise<TestApp> {
     .useValue(new InMemoryRefreshTokenRepository())
     .overrideProvider(BookingRepository)
     .useValue(new InMemoryBookingRepository(users))
+    .overrideProvider(PaymentRepository)
+    .useValue(new InMemoryPaymentRepository(users))
     .overrideProvider(ServiceRepository)
     .useValue(new InMemoryServiceRepository())
     .overrideProvider(MailSender)
@@ -79,4 +83,15 @@ export async function signUp(
     .expect(201);
   await http.post('/v1/auth/login').send(credentials).expect(200);
   return { http, id: registered.body.id as string };
+}
+
+/** Carrega saldo a um cliente através do simulador de pagamentos. */
+export async function topUp(
+  client: { http: ReturnType<typeof request.agent> },
+  amountCents: number,
+) {
+  await client.http
+    .post('/v1/payments')
+    .send({ amountCents, method: 'CARD' })
+    .expect(201);
 }

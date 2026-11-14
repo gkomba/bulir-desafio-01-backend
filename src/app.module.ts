@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BookingsModule } from './modules/bookings/bookings.module.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
 import { DatabaseModule } from './shared/database/database.module.js';
 
@@ -15,6 +16,7 @@ import { DatabaseModule } from './shared/database/database.module.js';
     AuthModule,
     ServicesModule,
     BookingsModule,
+    PaymentsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
