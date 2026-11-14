@@ -108,6 +108,7 @@ model Booking {
   scheduledAt DateTime
   cancelledAt DateTime?
   completedAt DateTime?
+  idempotencyKey String?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -115,6 +116,8 @@ model Booking {
   provider User    @relation("ProviderBookings", fields: [providerId], references: [id])
   service  Service @relation(fields: [serviceId], references: [id])
 
+  // Repetir o mesmo pedido com a mesma chave nunca cria uma segunda reserva.
+  @@unique([clientId, idempotencyKey])
   @@index([clientId, createdAt])
   @@index([providerId, createdAt])
   @@index([serviceId])
