@@ -70,6 +70,7 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
         serviceName: service.name,
         priceCents: price,
         scheduledAt: new Date(Date.now() + 86_400_000),
+        idempotencyKey: null,
       });
     return { client, provider, service, place };
   };
@@ -189,5 +190,91 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
       prisma.$executeRaw`UPDATE users SET "balanceCents" = -1 WHERE id = ${client.id}`,
     ).rejects.toThrow();
     expect(await balanceOf(client.id)).toBe(100);
+  });
+
+  describe('Idempotency-Key', () => {
+    const placeWithKey = (
+      ctx: Awaited<ReturnType<typeof setup>>,
+      idempotencyKey: string,
+    ) =>
+      bookings.place({
+        clientId: ctx.client.id,
+        providerId: ctx.provider.id,
+        serviceId: ctx.service.id,
+        serviceName: ctx.service.name,
+        priceCents: 10_000,
+        scheduledAt: new Date(Date.now() + 86_400_000),
+        idempotencyKey,
+      });
+
+    it('10 pedidos em paralelo com a mesma chave: uma reserva e uma só cobrança', async () => {
+      const ctx = await setup(50_000);
+
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => placeWithKey(ctx, 'mesma-chave')),
+      );
+
+      expect(results.filter((r) => r.status === 'placed')).toHaveLength(1);
+      expect(results.filter((r) => r.status === 'replayed')).toHaveLength(9);
+      expect(
+        new Set(
+          results.map((r) => (r as { booking: { id: string } }).booking.id),
+        ).size,
+      ).toBe(1);
+      expect(await balanceOf(ctx.client.id)).toBe(40_000);
+      expect(await balanceOf(ctx.provider.id)).toBe(10_000);
+      expect(
+        await prisma.booking.count({ where: { clientId: ctx.client.id } }),
+      ).toBe(1);
+    });
+
+    it('os pedidos repetidos revertem o débito e o crédito que tinham feito', async () => {
+      const ctx = await setup(50_000);
+      await placeWithKey(ctx, 'k');
+      const again = await Promise.all(
+        Array.from({ length: 5 }, () => placeWithKey(ctx, 'k')),
+      );
+
+      expect(again.every((r) => r.status === 'replayed')).toBe(true);
+      // Se a transação perdedora não tivesse revertido, o saldo estaria abaixo de 40 000.
+      expect(await balanceOf(ctx.client.id)).toBe(40_000);
+      expect(
+        (await balanceOf(ctx.client.id)) + (await balanceOf(ctx.provider.id)),
+      ).toBe(50_000);
+    });
+
+    it('chaves diferentes em paralelo continuam limitadas pelo saldo', async () => {
+      const ctx = await setup(30_000);
+      const results = await Promise.all(
+        Array.from({ length: 10 }, (_, i) => placeWithKey(ctx, `chave-${i}`)),
+      );
+      expect(results.filter((r) => r.status === 'placed')).toHaveLength(3);
+      expect(
+        results.filter((r) => r.status === 'insufficient_balance'),
+      ).toHaveLength(7);
+      expect(await balanceOf(ctx.client.id)).toBe(0);
+    });
+
+    it('findByIdempotencyKey encontra a reserva do cliente e não a de outro', async () => {
+      const ctx = await setup(50_000);
+      await placeWithKey(ctx, 'minha');
+      expect(
+        await bookings.findByIdempotencyKey(ctx.client.id, 'minha'),
+      ).not.toBeNull();
+      expect(
+        await bookings.findByIdempotencyKey(ctx.client.id, 'outra'),
+      ).toBeNull();
+      const stranger = await newUser('CLIENT');
+      expect(
+        await bookings.findByIdempotencyKey(stranger.id, 'minha'),
+      ).toBeNull();
+    });
+
+    it('a mesma chave de dois clientes é independente', async () => {
+      const a = await setup(50_000);
+      const b = await setup(50_000);
+      expect((await placeWithKey(a, 'k')).status).toBe('placed');
+      expect((await placeWithKey(b, 'k')).status).toBe('placed');
+    });
   });
 });

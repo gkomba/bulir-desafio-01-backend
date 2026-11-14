@@ -3,6 +3,7 @@ import {
   BookableServiceNotFoundError,
   BookingNotActiveError,
   BookingNotFoundError,
+  IdempotencyKeyReusedError,
   InsufficientBalanceError,
   InvalidScheduleError,
 } from '../domain/bookings.errors.js';
@@ -18,6 +19,7 @@ describe('BookingsExceptionFilter', () => {
     [new InsufficientBalanceError(), 422],
     [new BookingNotActiveError(), 409],
     [new InvalidScheduleError(), 400],
+    [new IdempotencyKeyReusedError(), 409],
   ])('traduz %s para HTTP %i', (error, status) => {
     expect(toHttpException(error).getStatus()).toBe(status);
     expect(toHttpException(error).message).toBe(error.message);

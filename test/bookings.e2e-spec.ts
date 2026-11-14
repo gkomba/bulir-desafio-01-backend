@@ -275,4 +275,147 @@ describe('Reservas (e2e)', () => {
       await client.http.get('/v1/bookings/nao-e-uuid').expect(400);
     });
   });
+
+  describe('Idempotency-Key', () => {
+    it('repetir o pedido devolve a mesma reserva (200) e só cobra uma vez', async () => {
+      const { provider, client, service, balance } = await scenario();
+      const scheduledAt = inHours(24); // um retry reenvia o mesmo corpo
+      const send = () =>
+        client.http
+          .post('/v1/bookings')
+          .set('Idempotency-Key', 'reserva-1')
+          .send({ serviceId: service.id, scheduledAt: scheduledAt });
+
+      const first = await send().expect(201);
+      const second = await send().expect(200);
+
+      expect(second.body.id).toBe(first.body.id);
+      expect(second.headers['idempotent-replayed']).toBe('true');
+      expect(first.headers['idempotent-replayed']).toBeUndefined();
+      expect(await balance(client)).toBe(40_000);
+      expect(await balance(provider)).toBe(10_000);
+      expect((await client.http.get('/v1/bookings')).body.total).toBe(1);
+    });
+
+    it('sem chave, dois pedidos iguais são duas reservas', async () => {
+      const { client, service, balance } = await scenario();
+      const send = () =>
+        client.http
+          .post('/v1/bookings')
+          .send({ serviceId: service.id, scheduledAt: inHours(24) });
+      await send().expect(201);
+      await send().expect(201);
+      expect(await balance(client)).toBe(30_000);
+    });
+
+    it('a mesma chave com outro serviço ou outra data devolve 409 e não cobra', async () => {
+      const { provider, client, service, balance } = await scenario();
+      const when = inHours(24);
+      await client.http
+        .post('/v1/bookings')
+        .set('Idempotency-Key', 'k')
+        .send({ serviceId: service.id, scheduledAt: when })
+        .expect(201);
+      const { body: other } = await provider.http
+        .post('/v1/services')
+        .send({ name: 'Barba', description: 'Aparar', priceCents: 1_000 })
+        .expect(201);
+
+      await client.http
+        .post('/v1/bookings')
+        .set('Idempotency-Key', 'k')
+        .send({ serviceId: other.id, scheduledAt: when })
+        .expect(409);
+      await client.http
+        .post('/v1/bookings')
+        .set('Idempotency-Key', 'k')
+        .send({ serviceId: service.id, scheduledAt: inHours(48) })
+        .expect(409);
+      expect(await balance(client)).toBe(40_000);
+    });
+
+    it('rejeita chaves com formato inválido', async () => {
+      const { client, service, balance } = await scenario();
+      for (const key of ['com espaços', 'a'.repeat(65), 'ção']) {
+        await client.http
+          .post('/v1/bookings')
+          .set('Idempotency-Key', key)
+          .send({ serviceId: service.id, scheduledAt: inHours(24) })
+          .expect(400);
+      }
+      expect(await balance(client)).toBe(50_000);
+    });
+
+    it('uma recusa por falta de saldo não queima a chave', async () => {
+      const { client, service, balance } = await scenario(10_000, 0);
+      const scheduledAt = inHours(24);
+      const send = () =>
+        client.http
+          .post('/v1/bookings')
+          .set('Idempotency-Key', 'k')
+          .send({ serviceId: service.id, scheduledAt: scheduledAt });
+
+      await send().expect(422);
+      await topUp(client, 10_000);
+      await send().expect(201);
+      expect(await balance(client)).toBe(0);
+    });
+
+    it('repetir depois de cancelar devolve a reserva cancelada, sem cobrar', async () => {
+      const { client, service, balance } = await scenario();
+      const scheduledAt = inHours(24);
+      const send = () =>
+        client.http
+          .post('/v1/bookings')
+          .set('Idempotency-Key', 'k')
+          .send({ serviceId: service.id, scheduledAt: scheduledAt });
+      const { body } = await send().expect(201);
+      await client.http.post(`/v1/bookings/${body.id}/cancel`).expect(200);
+
+      const replay = await send().expect(200);
+      expect(replay.body).toMatchObject({ id: body.id, status: 'CANCELLED' });
+      expect(await balance(client)).toBe(50_000);
+    });
+
+    it('a mesma chave de outro cliente é independente', async () => {
+      const { provider, client, service } = await scenario();
+      const other = await signUp(app, 'CLIENT');
+      await topUp(other, 50_000);
+      const when = inHours(24);
+      const send = (c: typeof client) =>
+        c.http
+          .post('/v1/bookings')
+          .set('Idempotency-Key', 'k')
+          .send({ serviceId: service.id, scheduledAt: when });
+
+      const a = await send(client).expect(201);
+      const b = await send(other).expect(201);
+      expect(b.body.id).not.toBe(a.body.id);
+      expect((await provider.http.get('/v1/bookings')).body.total).toBe(2);
+    });
+
+    it('a chave de idempotência nunca aparece nas respostas', async () => {
+      const { provider, client, service } = await scenario();
+      const created = await client.http
+        .post('/v1/bookings')
+        .set('Idempotency-Key', 'segredo-1')
+        .send({ serviceId: service.id, scheduledAt: inHours(24) })
+        .expect(201);
+      const id = created.body.id;
+
+      const responses = [
+        created,
+        await client.http.get(`/v1/bookings/${id}`),
+        await client.http.get('/v1/bookings'),
+        await client.http
+          .patch(`/v1/bookings/${id}`)
+          .send({ scheduledAt: inHours(30) }),
+        await provider.http.post(`/v1/bookings/${id}/complete`),
+      ];
+      for (const res of responses) {
+        expect(JSON.stringify(res.body)).not.toContain('idempotencyKey');
+        expect(JSON.stringify(res.body)).not.toContain('segredo-1');
+      }
+    });
+  });
 });

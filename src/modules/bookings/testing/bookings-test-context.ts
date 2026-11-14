@@ -6,7 +6,10 @@ import { CancelBooking } from '../application/cancel-booking.use-case.js';
 import { CompleteBooking } from '../application/complete-booking.use-case.js';
 import { GetBooking } from '../application/get-booking.use-case.js';
 import { ListBookings } from '../application/list-bookings.use-case.js';
-import { PlaceBooking } from '../application/place-booking.use-case.js';
+import {
+  PlaceBooking,
+  type PlaceBookingInput,
+} from '../application/place-booking.use-case.js';
 import { RescheduleBooking } from '../application/reschedule-booking.use-case.js';
 import { InMemoryBookingRepository } from './in-memory-booking.repository.js';
 
@@ -19,6 +22,7 @@ export function createBookingsContext() {
   const users = new InMemoryUserRepository();
   const services = new InMemoryServiceRepository();
   const bookings = new InMemoryBookingRepository(users);
+  const placeBookingUseCase = new PlaceBooking(bookings, services);
 
   let counter = 0;
   const newUser = async (role: Role, balanceCents = 0) => {
@@ -46,7 +50,13 @@ export function createBookingsContext() {
         description: 'Corte masculino',
         priceCents,
       }),
-    placeBooking: new PlaceBooking(bookings, services),
+    /** O caso de uso completo, com `replayed`. */
+    placeBookingUseCase,
+    /** Atalho para os testes que só querem a reserva criada. */
+    placeBooking: {
+      execute: async (clientId: string, input: PlaceBookingInput) =>
+        (await placeBookingUseCase.execute(clientId, input)).booking,
+    },
     cancelBooking: new CancelBooking(bookings),
     completeBooking: new CompleteBooking(bookings),
     rescheduleBooking: new RescheduleBooking(bookings),

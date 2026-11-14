@@ -20,6 +20,17 @@ export class InMemoryBookingRepository extends BookingRepository {
     return this.items.find((b) => b.id === id) ?? null;
   }
 
+  async findByIdempotencyKey(
+    clientId: string,
+    key: string,
+  ): Promise<BookingEntity | null> {
+    return (
+      this.items.find(
+        (b) => b.clientId === clientId && b.idempotencyKey === key,
+      ) ?? null
+    );
+  }
+
   async list({
     clientId,
     providerId,
@@ -46,6 +57,13 @@ export class InMemoryBookingRepository extends BookingRepository {
   }
 
   async place(data: NewBooking): Promise<PlaceResult> {
+    if (data.idempotencyKey) {
+      const existing = await this.findByIdempotencyKey(
+        data.clientId,
+        data.idempotencyKey,
+      );
+      if (existing) return { status: 'replayed', booking: existing };
+    }
     if ((await this.users.balanceOf(data.clientId)) < data.priceCents) {
       return { status: 'insufficient_balance' };
     }
