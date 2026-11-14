@@ -94,8 +94,8 @@ Todas as rotas têm o prefixo `/v1`, exceto `GET /health`. A documentação comp
 | Método e rota                                 | Quem                 | Descrição                                                          |
 | --------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
 | `POST /auth/register`                         | público              | Regista um utilizador. Prestadores enviam também o `nif`; clientes não. |
-| `POST /auth/login`                            | público              | Autentica com `email` ou `nif` (só prestadores) e a senha, e define os cookies. |
-| `POST /auth/refresh`                          | cookie de refresh    | Roda o refresh token e emite novos cookies.                        |
+| `POST /auth/login`                            | público              | Autentica e define os cookies.                                     |
+| `POST /auth/refresh`                          | cookie de refresh    | Roda o refresh token e emite novos cookies (ver clientes móveis).   |
 | `POST /auth/logout`                           | público              | Revoga o refresh token e limpa os cookies.                         |
 | `GET /auth/me`                                | autenticado          | Utilizador atual, com o saldo.                                     |
 | `POST /auth/forgot-password`                  | público              | Envia o e-mail de recuperação. Responde sempre 202.                |
@@ -176,9 +176,16 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 - Nos controllers, o utilizador autenticado vem do token através do decorator `@User()`, sem o cliente enviar o id. Há também `@Public()` e `@Roles(...)`.
 - Em produção os cookies levam `Secure`, por isso a API tem de estar atrás de HTTPS.
 
-### Login por NIF
+### Clientes móveis (Bearer)
 
-O `POST /auth/login` aceita `{ "email", "password" }` ou `{ "nif", "password" }`, nunca os dois no mesmo pedido (`400`). Só os prestadores têm NIF, por isso um cliente só entra com o e-mail. O NIF é normalizado como no registo (sem espaços e em maiúsculas). Uma senha errada, um e-mail inexistente e um NIF inexistente dão o mesmo `401`, para não revelar que contas existem.
+A app móvel (Desafio 3) não é um navegador e não guarda cookies `HttpOnly`. Para a servir sem mudar o comportamento da web, com o cabeçalho `X-Client-Type: mobile`:
+
+- `POST /auth/login` devolve `{ user, accessToken, refreshToken }` no corpo e **não** define cookies.
+- `POST /auth/refresh` recebe `{ "refreshToken": "..." }` no corpo e devolve `200` com `{ accessToken, refreshToken }`. A rotação e a deteção de reutilização são as mesmas.
+- `POST /auth/logout` recebe `{ "refreshToken": "..." }` no corpo e revoga-o.
+- O access token envia-se em `Authorization: Bearer <token>`. Qualquer cliente pode usá-lo: o guard aceita o cookie ou o Bearer, e o cookie tem prioridade.
+
+Sem o cabeçalho, nada muda: a web continua só com cookies. A app guarda os tokens no armazenamento seguro do dispositivo (`expo-secure-store`), e não em `localStorage`.
 
 ## Regras de negócio e integridade
 

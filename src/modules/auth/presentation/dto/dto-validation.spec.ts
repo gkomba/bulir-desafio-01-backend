@@ -2,6 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ForgotPasswordDto } from './forgot-password.dto.js';
 import { LoginDto } from './login.dto.js';
+import { RefreshTokenDto } from './refresh-token.dto.js';
 import { RegisterDto } from './register.dto.js';
 import { ResetPasswordDto } from './reset-password.dto.js';
 
@@ -139,6 +140,25 @@ describe('validação dos DTOs', () => {
       expect(
         await errorsOf(ResetPasswordDto, { token: 'curto', password: '123' }),
       ).toEqual(expect.arrayContaining(['token', 'password']));
+    });
+  });
+
+  describe('RefreshTokenDto', () => {
+    it('aceita um corpo vazio (a web usa o cookie)', async () => {
+      expect(await errorsOf(RefreshTokenDto, {})).toEqual([]);
+    });
+
+    it('aceita o refresh token em texto', async () => {
+      expect(await errorsOf(RefreshTokenDto, { refreshToken: 'abc' })).toEqual(
+        [],
+      );
+    });
+
+    it.each([
+      ['que não é texto', { refreshToken: 123 }],
+      ['demasiado longo', { refreshToken: 'a'.repeat(513) }],
+    ])('rejeita um refresh token %s', async (_name, plain) => {
+      expect(await errorsOf(RefreshTokenDto, plain)).toEqual(['refreshToken']);
     });
   });
 });
