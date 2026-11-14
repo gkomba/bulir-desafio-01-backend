@@ -1,6 +1,6 @@
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants.js';
 import type { ExecutionContext } from '@nestjs/common';
-import { Role } from '../../users/role.enum.js';
+import { Role } from '../../../users/domain/role.enum.js';
 import { User } from './user.decorator.js';
 
 class Probe {

@@ -1,6 +1,6 @@
 import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Role } from '../../users/role.enum.js';
+import { Role } from '../../../users/domain/role.enum.js';
 import { RolesGuard } from './roles.guard.js';
 
 function contextWith(user: unknown): ExecutionContext {

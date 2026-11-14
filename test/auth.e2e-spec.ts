@@ -4,15 +4,15 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
-import { FakeMailService } from '../src/mail/fake-mail.service.js';
-import { MailService } from '../src/mail/mail.service.js';
-import { InMemoryPasswordResetRepository } from '../src/auth/password-reset/in-memory-password-reset.repository.js';
-import { PasswordResetRepository } from '../src/auth/password-reset/password-reset.repository.js';
-import { InMemoryRefreshTokenRepository } from '../src/auth/refresh-token/in-memory-refresh-token.repository.js';
-import { RefreshTokenRepository } from '../src/auth/refresh-token/refresh-token.repository.js';
-import { PrismaService } from '../src/database/prisma.service.js';
-import { InMemoryUserRepository } from '../src/users/in-memory-user.repository.js';
-import { UserRepository } from '../src/users/user.repository.js';
+import { MailSender } from '../src/modules/auth/domain/mail-sender.js';
+import { PasswordResetRepository } from '../src/modules/auth/domain/password-reset.repository.js';
+import { RefreshTokenRepository } from '../src/modules/auth/domain/refresh-token.repository.js';
+import { FakeMailSender } from '../src/modules/auth/testing/fake-mail-sender.js';
+import { InMemoryPasswordResetRepository } from '../src/modules/auth/testing/in-memory-password-reset.repository.js';
+import { InMemoryRefreshTokenRepository } from '../src/modules/auth/testing/in-memory-refresh-token.repository.js';
+import { UserRepository } from '../src/modules/users/domain/user.repository.js';
+import { InMemoryUserRepository } from '../src/modules/users/testing/in-memory-user.repository.js';
+import { PrismaService } from '../src/shared/database/prisma.service.js';
 
 const body = {
   fullName: 'Ana Silva',
@@ -24,7 +24,7 @@ const body = {
 
 describe('Auth (e2e)', () => {
   let app: INestApplication<App>;
-  let mail: FakeMailService;
+  let mail: FakeMailSender;
 
   beforeEach(async () => {
     process.env.JWT_SECRET = 'e2e-secret';
@@ -32,7 +32,7 @@ describe('Auth (e2e)', () => {
     process.env.FRONTEND_URL = 'http://front.test';
     process.env.RESEND_API_KEY = 're_unused';
     const users = new InMemoryUserRepository();
-    mail = new FakeMailService();
+    mail = new FakeMailSender();
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue({})
@@ -42,7 +42,7 @@ describe('Auth (e2e)', () => {
       .useValue(new InMemoryPasswordResetRepository(users))
       .overrideProvider(RefreshTokenRepository)
       .useValue(new InMemoryRefreshTokenRepository())
-      .overrideProvider(MailService)
+      .overrideProvider(MailSender)
       .useValue(mail)
       .compile();
     app = moduleRef.createNestApplication();

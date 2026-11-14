@@ -1,9 +1,12 @@
 import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { Role } from '../../users/role.enum.js';
+import { Role } from '../../../users/domain/role.enum.js';
+import {
+  accessTokenSignOptions,
+  JwtAccessTokenService,
+} from '../../infrastructure/jwt-access-token.service.js';
 import { ACCESS_COOKIE_NAME } from '../auth.constants.js';
-import { accessTokenSignOptions } from '../auth.jwt.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 
 interface FakeRequest {
@@ -25,7 +28,7 @@ describe('JwtAuthGuard', () => {
     secret,
     signOptions: accessTokenSignOptions,
   });
-  const guard = new JwtAuthGuard(jwt, reflector);
+  const guard = new JwtAuthGuard(new JwtAccessTokenService(jwt), reflector);
 
   beforeEach(() => {
     vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
