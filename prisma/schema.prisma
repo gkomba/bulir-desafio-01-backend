@@ -24,6 +24,7 @@ model User {
 
   passwordResets PasswordResetToken[]
   refreshTokens  RefreshToken[]
+  services       Service[]
 
   @@map("users")
 }
@@ -54,4 +55,20 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+model Service {
+  id          String    @id @default(uuid())
+  providerId  String
+  name        String
+  description String
+  priceCents  Int
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  provider User @relation(fields: [providerId], references: [id])
+
+  @@index([providerId])
+  @@map("services")
 }
