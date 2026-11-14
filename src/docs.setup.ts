@@ -15,10 +15,11 @@ export function setupDocs(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('Bulir - API de Reservas')
     .setDescription(
-      'Autenticação por cookies http-only: `access_token` (15 minutos) e `refresh_token` (30 dias, rota /v1/auth/refresh), definidos no login. Moeda: Kwanza (AOA). Os valores monetários (`priceCents`, `balanceCents`, `amountCents`) são inteiros em cêntimos de Kwanza: 100 = 1,00 Kz.',
+      'Autenticação por cookies http-only: `access_token` (15 minutos) e `refresh_token` (30 dias, rota /v1/auth/refresh), definidos no login. A app móvel, que não usa cookies, envia o cabeçalho `X-Client-Type: mobile` no login, no refresh e no logout, recebe os tokens no corpo e envia o access token em `Authorization: Bearer`. Moeda: Kwanza (AOA). Os valores monetários (`priceCents`, `balanceCents`, `amountCents`) são inteiros em cêntimos de Kwanza: 100 = 1,00 Kz.',
     )
     .setVersion('1.0')
     .addCookieAuth(ACCESS_COOKIE_NAME)
+    .addBearerAuth()
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

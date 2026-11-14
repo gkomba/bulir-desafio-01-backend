@@ -8,7 +8,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { AccessTokenService } from '../../domain/access-token.service.js';
 import type { AuthUser } from '../../domain/auth-user.js';
-import { ACCESS_COOKIE_NAME } from '../auth.constants.js';
+import { accessTokenFrom } from '../auth.tokens.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 
 @Injectable()
@@ -28,8 +28,8 @@ export class JwtAuthGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<Request & { user?: AuthUser }>();
-    const token = request.cookies?.[ACCESS_COOKIE_NAME];
-    if (typeof token !== 'string' || token === '') {
+    const token = accessTokenFrom(request);
+    if (token === undefined) {
       throw new UnauthorizedException('Não autenticado');
     }
 
