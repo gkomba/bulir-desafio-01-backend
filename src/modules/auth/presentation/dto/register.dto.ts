@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsEnum,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -16,13 +17,15 @@ export class RegisterDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   fullName: string;
 
+  /** Só para prestadores: obrigatório neles e não aceite em clientes. */
+  @IsOptional()
   @Matches(/^[A-Za-z0-9]{9,14}$/, {
     message: 'nif deve ter entre 9 e 14 caracteres alfanuméricos',
   })
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toUpperCase() : value,
   )
-  nif: string;
+  nif?: string;
 
   @IsEmail()
   @Transform(({ value }) =>

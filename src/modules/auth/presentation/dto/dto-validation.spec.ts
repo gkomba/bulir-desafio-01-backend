@@ -7,7 +7,6 @@ import { ResetPasswordDto } from './reset-password.dto.js';
 
 const validRegister = {
   fullName: 'Ana Silva',
-  nif: '123456789',
   email: 'ana@exemplo.com',
   password: 'senha-forte-123',
   role: 'CLIENT',
@@ -21,12 +20,30 @@ const errorsOf = async <T extends object>(
 
 describe('validação dos DTOs', () => {
   describe('RegisterDto', () => {
-    it('aceita um registo válido', async () => {
+    it('aceita um cliente só com nome, e-mail e senha', async () => {
       expect(await errorsOf(RegisterDto, validRegister)).toEqual([]);
+    });
+
+    it('aceita um prestador com NIF', async () => {
+      expect(
+        await errorsOf(RegisterDto, {
+          ...validRegister,
+          role: 'PROVIDER',
+          nif: '123456789',
+        }),
+      ).toEqual([]);
+    });
+
+    it('deixa a regra "NIF só para prestadores" para o caso de uso', async () => {
+      // O DTO só valida o formato do NIF quando vem; a obrigatoriedade por perfil é regra de negócio.
+      expect(
+        await errorsOf(RegisterDto, { ...validRegister, role: 'PROVIDER' }),
+      ).toEqual([]);
     });
 
     it.each([
       ['nif curto', { nif: '12345678' }, 'nif'],
+      ['nif vazio', { nif: '' }, 'nif'],
       ['nif com símbolos', { nif: '12345-6789' }, 'nif'],
       ['nif longo', { nif: '1'.repeat(15) }, 'nif'],
       ['e-mail inválido', { email: 'sem-arroba' }, 'email'],

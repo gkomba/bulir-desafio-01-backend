@@ -13,8 +13,13 @@ export class InMemoryUserRepository extends UserRepository {
     return this.items.find((u) => u.email === email) ?? null;
   }
 
-  async existsByEmailOrNif(email: string, nif: string): Promise<boolean> {
-    return this.items.some((u) => u.email === email || u.nif === nif);
+  async existsByEmailOrNif(
+    email: string,
+    nif: string | null,
+  ): Promise<boolean> {
+    return this.items.some(
+      (u) => u.email === email || (nif !== null && u.nif === nif),
+    );
   }
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {

@@ -76,7 +76,8 @@ export async function signUp(
     .post('/v1/auth/register')
     .send({
       fullName: `Utilizador ${counter}`,
-      nif: String(100000000 + counter),
+      // Só os prestadores têm NIF.
+      ...(role === 'PROVIDER' && { nif: String(100000000 + counter) }),
       role,
       ...credentials,
     })

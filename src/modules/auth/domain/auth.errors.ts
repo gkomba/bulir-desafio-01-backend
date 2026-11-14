@@ -34,3 +34,13 @@ export class UserNotFoundError extends AuthDomainError {
     super('Utilizador não encontrado');
   }
 }
+
+export class InvalidNifForRoleError extends AuthDomainError {
+  constructor(role: 'PROVIDER' | 'CLIENT') {
+    super(
+      role === 'PROVIDER'
+        ? 'O NIF é obrigatório para prestadores'
+        : 'Clientes não têm NIF',
+    );
+  }
+}

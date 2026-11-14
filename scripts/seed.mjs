@@ -61,13 +61,11 @@ const PROVIDERS = [
 const CLIENTS = [
   {
     fullName: 'Ana Cliente',
-    nif: 'SEED00003',
     email: 'ana@seed.bulir.dev',
     topUpCents: 5_000_000,
   },
   {
     fullName: 'Bruno Cliente',
-    nif: 'SEED00004',
     email: 'bruno@seed.bulir.dev',
     topUpCents: 200_000,
   },
@@ -145,7 +143,8 @@ async function signIn(user, role) {
   const http = session();
   const registered = await http.post('/auth/register', {
     fullName: user.fullName,
-    nif: user.nif,
+    // Só os prestadores têm NIF.
+    ...(user.nif && { nif: user.nif }),
     email: user.email,
     password: SEED_PASSWORD,
     role,

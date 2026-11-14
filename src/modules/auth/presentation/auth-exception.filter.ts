@@ -13,6 +13,7 @@ import {
   AuthDomainError,
   EmailOrNifAlreadyRegisteredError,
   InvalidCredentialsError,
+  InvalidNifForRoleError,
   InvalidResetTokenError,
   InvalidSessionError,
   UserNotFoundError,
@@ -29,7 +30,10 @@ export function toHttpException(error: AuthDomainError): HttpException {
   ) {
     return new UnauthorizedException(error.message);
   }
-  if (error instanceof InvalidResetTokenError) {
+  if (
+    error instanceof InvalidResetTokenError ||
+    error instanceof InvalidNifForRoleError
+  ) {
     return new BadRequestException(error.message);
   }
   if (error instanceof UserNotFoundError) {
