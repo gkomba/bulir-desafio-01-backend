@@ -12,6 +12,12 @@ enum Role {
   PROVIDER
 }
 
+enum BookingStatus {
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(uuid())
   fullName     String
@@ -19,12 +25,15 @@ model User {
   email        String   @unique
   passwordHash String
   role         Role
+  balanceCents Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   passwordResets PasswordResetToken[]
   refreshTokens  RefreshToken[]
   services       Service[]
+  clientBookings   Booking[] @relation("ClientBookings")
+  providerBookings Booking[] @relation("ProviderBookings")
 
   @@map("users")
 }
@@ -67,8 +76,34 @@ model Service {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  provider User @relation(fields: [providerId], references: [id])
+  provider User      @relation(fields: [providerId], references: [id])
+  bookings Booking[]
 
   @@index([providerId])
   @@map("services")
+}
+
+model Booking {
+  id          String        @id @default(uuid())
+  clientId    String
+  providerId  String
+  serviceId   String
+  // Instantâneo do serviço no momento da reserva.
+  serviceName String
+  priceCents  Int
+  status      BookingStatus @default(CONFIRMED)
+  scheduledAt DateTime
+  cancelledAt DateTime?
+  completedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  client   User    @relation("ClientBookings", fields: [clientId], references: [id])
+  provider User    @relation("ProviderBookings", fields: [providerId], references: [id])
+  service  Service @relation(fields: [serviceId], references: [id])
+
+  @@index([clientId, createdAt])
+  @@index([providerId, createdAt])
+  @@index([serviceId])
+  @@map("bookings")
 }
