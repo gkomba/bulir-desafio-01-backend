@@ -20,6 +20,13 @@ export class PrismaUserRepository extends UserRepository {
     return row && toEntity(row);
   }
 
+  async findByIds(ids: string[]): Promise<UserEntity[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+    });
+    return rows.map(toEntity);
+  }
+
   async findByEmail(email: string): Promise<UserEntity | null> {
     const row = await this.prisma.user.findUnique({ where: { email } });
     return row && toEntity(row);
