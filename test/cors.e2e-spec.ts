@@ -9,16 +9,19 @@ const ESTRANHA = 'http://site-mau.exemplo.com';
 
 describe('CORS (e2e)', () => {
   let app: INestApplication<App>;
+  let aberta = false;
 
   const arrancar = async (origens?: string) => {
     if (origens === undefined) delete process.env.CORS_ORIGINS;
     else process.env.CORS_ORIGINS = origens;
     ({ app } = await createTestApp());
+    aberta = true;
   };
 
   afterEach(async () => {
     delete process.env.CORS_ORIGINS;
-    await app.close();
+    if (aberta) await app.close();
+    aberta = false;
   });
 
   const preflight = (origin: string, headers = 'content-type,x-client-type') =>
@@ -150,8 +153,12 @@ describe('CORS (e2e)', () => {
     });
   });
 
-  describe('sem CORS_ORIGINS, usa a origem do FRONTEND_URL', () => {
-    beforeEach(() => arrancar());
+  describe.each([
+    ['sem CORS_ORIGINS', undefined],
+    ['com CORS_ORIGINS vazia', ''],
+    ['com CORS_ORIGINS só com espaços', '   '],
+  ])('%s, usa a origem do FRONTEND_URL', (_nome, valor) => {
+    beforeEach(() => arrancar(valor));
 
     it('autoriza só o frontend configurado (http://front.test nos testes)', async () => {
       const ok = await preflight('http://front.test').expect(204);
@@ -166,9 +173,16 @@ describe('CORS (e2e)', () => {
   describe('configuração errada', () => {
     it('recusa arrancar com "*", em vez de abrir a API a todos', async () => {
       process.env.CORS_ORIGINS = '*';
-      await expect(createTestApp()).rejects.toThrow(/não pode ser "\*"/);
-      delete process.env.CORS_ORIGINS;
-      ({ app } = await createTestApp());
+      await expect(createTestApp()).rejects.toThrow(
+        /CORS_ORIGINS não pode ser "\*"/,
+      );
+    });
+
+    it('recusa arrancar com um endereço inválido, a dizer qual a variável', async () => {
+      process.env.CORS_ORIGINS = 'localhost:5173';
+      await expect(createTestApp()).rejects.toThrow(
+        /CORS_ORIGINS tem um endereço inválido/,
+      );
     });
   });
 });

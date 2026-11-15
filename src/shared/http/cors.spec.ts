@@ -46,6 +46,18 @@ describe('parseCorsOrigins', () => {
     },
   );
 
+  it('os erros dizem de que variável vem o valor inválido', () => {
+    expect(() => parseCorsOrigins('x y', 'FRONTEND_URL')).toThrow(
+      /^FRONTEND_URL tem um endereço inválido/,
+    );
+    expect(() => parseCorsOrigins('*', 'FRONTEND_URL')).toThrow(
+      /^FRONTEND_URL não pode ser/,
+    );
+    expect(() => parseCorsOrigins('x y')).toThrow(
+      /^CORS_ORIGINS tem um endereço inválido/,
+    );
+  });
+
   it('nunca autoriza a origem "null" (páginas isoladas e ficheiros locais)', () => {
     expect(() => parseCorsOrigins('null')).toThrow(/endereço inválido/);
     expect(() => parseCorsOrigins('localhost:5173')).toThrow(
@@ -81,20 +93,23 @@ describe('corsOptions', () => {
   });
 
   it('permite os cabeçalhos que os clientes web enviam', () => {
-    expect(options.allowedHeaders).toEqual(
-      expect.arrayContaining([
-        'Content-Type',
-        'Authorization',
-        'X-Client-Type',
-        'Idempotency-Key',
-      ]),
-    );
+    expect(options.allowedHeaders).toEqual([
+      'Content-Type',
+      'Authorization',
+      'X-Client-Type',
+      'Idempotency-Key',
+    ]);
   });
 
   it('permite todos os métodos da API', () => {
-    expect(options.methods).toEqual(
-      expect.arrayContaining(['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS']),
-    );
+    expect(options.methods).toEqual([
+      'GET',
+      'POST',
+      'PATCH',
+      'PUT',
+      'DELETE',
+      'OPTIONS',
+    ]);
   });
 
   it('deixa o navegador ler o cabeçalho de repetição da idempotência', () => {

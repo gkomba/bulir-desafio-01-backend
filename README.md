@@ -170,7 +170,7 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 
 Um navegador só deixa uma página chamar a API se a API o autorizar (CORS). Isto afeta o frontend web e a app móvel aberta no navegador; as apps nativas (Android, iOS, Expo Go) e o `curl` não são afetados.
 
-- As origens autorizadas vêm de `CORS_ORIGINS`, por exemplo `http://localhost:5173,http://localhost:8081`. Sem ela, usa-se só a origem do `FRONTEND_URL`. Cada origem é exata (esquema, anfitrião e porta): `http://localhost:5174` não é `http://localhost:5173`.
+- As origens autorizadas vêm de `CORS_ORIGINS`, por exemplo `http://localhost:5173,http://localhost:8081`. Sem ela (ou com ela vazia), usa-se só a origem do `FRONTEND_URL`. Cada origem é exata (esquema, anfitrião e porta): `http://localhost:5174` não é `http://localhost:5173`.
 - **Nunca `*`.** Os cookies de sessão exigem origens explícitas, e a API recusa arrancar com `*` ou com um endereço que não seja `http` ou `https` (também nunca aceita a origem `null` das páginas isoladas).
 - Uma origem não autorizada não recebe `Access-Control-Allow-Origin`, por isso o navegador bloqueia a resposta. O CORS não é autenticação: a API continua a exigir a sessão em todas as rotas protegidas.
 - São permitidos os métodos `GET`, `POST`, `PATCH`, `PUT`, `DELETE` e os cabeçalhos `Content-Type`, `Authorization`, `X-Client-Type` e `Idempotency-Key`, com credenciais. A pré-verificação (`OPTIONS`) não exige sessão nem conta para o limite de pedidos. O cabeçalho `Idempotent-Replayed` fica legível pelo navegador.

@@ -6,7 +6,11 @@ import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-option
  *
  * Nunca aceita `*`: os cookies de sessão exigem origens explícitas.
  */
-export function parseCorsOrigins(raw: string | undefined): string[] {
+export function parseCorsOrigins(
+  raw: string | undefined,
+  /** A variável de onde vêm as origens, para os erros apontarem para o sítio certo. */
+  variable = 'CORS_ORIGINS',
+): string[] {
   const origins = (raw ?? '')
     .split(',')
     .map((value) => value.trim())
@@ -14,18 +18,16 @@ export function parseCorsOrigins(raw: string | undefined): string[] {
     .map((value) => {
       if (value === '*') {
         throw new Error(
-          'CORS_ORIGINS não pode ser "*": com cookies de sessão as origens têm de ser explícitas',
+          `${variable} não pode ser "*": com cookies de sessão as origens têm de ser explícitas`,
         );
       }
-      return toOrigin(value);
+      return toOrigin(value, variable);
     });
   return [...new Set(origins)];
 }
 
-function toOrigin(value: string): string {
-  const invalid = new Error(
-    `CORS_ORIGINS tem um endereço inválido: "${value}"`,
-  );
+function toOrigin(value: string, variable: string): string {
+  const invalid = new Error(`${variable} tem um endereço inválido: "${value}"`);
   let url: URL;
   try {
     url = new URL(value);
