@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ServicesModule } from '../services/services.module.js';
+import { UsersModule } from '../users/users.module.js';
+import { BookingNames } from './application/booking-names.js';
 import { CancelBooking } from './application/cancel-booking.use-case.js';
 import { CompleteBooking } from './application/complete-booking.use-case.js';
 import { GetBooking } from './application/get-booking.use-case.js';
@@ -11,7 +13,7 @@ import { PrismaBookingRepository } from './infrastructure/prisma-booking.reposit
 import { BookingsController } from './presentation/bookings.controller.js';
 
 @Module({
-  imports: [ServicesModule],
+  imports: [ServicesModule, UsersModule],
   controllers: [BookingsController],
   providers: [
     PlaceBooking,
@@ -20,6 +22,7 @@ import { BookingsController } from './presentation/bookings.controller.js';
     RescheduleBooking,
     GetBooking,
     ListBookings,
+    BookingNames,
     { provide: BookingRepository, useClass: PrismaBookingRepository },
   ],
 })

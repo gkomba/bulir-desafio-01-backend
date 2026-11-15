@@ -198,6 +198,7 @@ Sem o cabeçalho, nada muda: a web continua só com cookies. A app guarda os tok
 - A reserva guarda o nome e o preço do serviço no momento da compra. Mudar ou remover o serviço não altera o histórico (a remoção é lógica, com `deletedAt`).
 - A base de dados garante o resto, com `CHECK (balanceCents >= 0)` e `CHECK (priceCents > 0)`.
 - Quem não é participante de uma reserva recebe 404, para não revelar que ela existe.
+- Cada reserva traz `clientName` e `providerName`, para o histórico mostrar quem comprou e quem vendeu. Os nomes são lidos no momento da consulta (uma só consulta por página) e só os participantes da reserva os veem. O e-mail e o NIF da outra parte nunca são devolvidos.
 - **Teto de saldo:** o saldo de qualquer utilizador, cliente ou prestador, tem o teto de **50 000 000,00 Kz** (5 000 000 000 cêntimos). Um pagamento que o ultrapassasse fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`. Uma reserva que levasse o saldo do **prestador** acima do teto é recusada com 422, e o cliente não é cobrado (a transação inteira é revertida). Os reembolsos de cancelamento **não** são limitados, para o cliente nunca perder dinheiro, por isso um saldo pode passar do teto por esse valor. Como o teto não cabe num inteiro de 32 bits, o saldo é `BIGINT` na base de dados e um `number` na API, sem perda de precisão.
 
 ## Arquitetura

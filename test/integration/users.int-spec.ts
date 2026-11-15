@@ -67,6 +67,30 @@ describe.skipIf(!url)('Utilizadores e NIF com Postgres real', () => {
     await expect(users.create(draft('PROVIDER', nif))).rejects.toThrow();
   });
 
+  it('findByNif encontra um prestador e devolve null para um NIF que não existe', async () => {
+    const nif = uniqueNif();
+    const provider = await users.create(draft('PROVIDER', nif));
+    expect((await users.findByNif(nif))?.id).toBe(provider.id);
+    expect(await users.findByNif(uniqueNif())).toBeNull();
+  });
+
+  it('findByIds devolve só os utilizadores pedidos', async () => {
+    const a = await users.create(draft('CLIENT', null));
+    const b = await users.create(draft('PROVIDER', uniqueNif()));
+    await users.create(draft('CLIENT', null));
+
+    const found = await users.findByIds([a.id, b.id]);
+    expect(found.map((u) => u.id).sort()).toEqual([a.id, b.id].sort());
+    expect(found.find((u) => u.id === a.id)?.fullName).toBe(a.fullName);
+  });
+
+  it('findByIds ignora ids que não existem e aceita uma lista vazia', async () => {
+    const a = await users.create(draft('CLIENT', null));
+    const found = await users.findByIds([a.id, randomUUID()]);
+    expect(found.map((u) => u.id)).toEqual([a.id]);
+    expect(await users.findByIds([])).toEqual([]);
+  });
+
   it('existsByEmailOrNif: sem NIF só compara o e-mail', async () => {
     const existing = await users.create(draft('CLIENT', null));
     expect(await users.existsByEmailOrNif(existing.email, null)).toBe(true);

@@ -9,6 +9,10 @@ export class InMemoryUserRepository extends UserRepository {
     return this.items.find((u) => u.id === id) ?? null;
   }
 
+  async findByIds(ids: string[]): Promise<UserEntity[]> {
+    return this.items.filter((u) => ids.includes(u.id));
+  }
+
   async findByEmail(email: string): Promise<UserEntity | null> {
     return this.items.find((u) => u.email === email) ?? null;
   }
