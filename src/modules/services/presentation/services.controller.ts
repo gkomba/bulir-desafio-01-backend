@@ -13,16 +13,18 @@ import {
   Query,
   UseFilters,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import { User } from '../../auth/presentation/decorators/user.decorator.js';
 import { ACCESS_COOKIE_NAME } from '../../auth/presentation/auth.constants.js';
 import { Role } from '../../users/domain/role.enum.js';
+import { AuthorizeImageUpload } from '../application/authorize-image-upload.use-case.js';
 import { CreateService } from '../application/create-service.use-case.js';
 import { DeleteService } from '../application/delete-service.use-case.js';
 import { GetService } from '../application/get-service.use-case.js';
 import { ListServices } from '../application/list-services.use-case.js';
 import { UpdateService } from '../application/update-service.use-case.js';
+import type { UploadAuthorization } from '../domain/image-storage.js';
 import type { ServiceEntity } from '../domain/service.entity.js';
 import type { Page } from '../domain/service.repository.js';
 import { CreateServiceDto } from './dto/create-service.dto.js';
@@ -41,6 +43,7 @@ export class ServicesController {
     private readonly getService: GetService,
     private readonly updateService: UpdateService,
     private readonly deleteService: DeleteService,
+    private readonly authorizeImageUpload: AuthorizeImageUpload,
   ) {}
 
   @Roles(Role.PROVIDER)
@@ -50,6 +53,18 @@ export class ServicesController {
     @Body() dto: CreateServiceDto,
   ): Promise<ServiceEntity> {
     return this.createService.execute(providerId, dto);
+  }
+
+  @ApiOperation({
+    summary: 'Autoriza o envio de uma imagem de serviço',
+    description:
+      'Devolve uma assinatura de curta duração para a app enviar a imagem diretamente ao Cloudinary (o ficheiro nunca passa pela API). Depois do envio, a app indica o endereço da imagem ao criar ou editar o serviço (`imageUrl`).',
+  })
+  @Roles(Role.PROVIDER)
+  @HttpCode(HttpStatus.OK)
+  @Post('image-signature')
+  imageSignature(): UploadAuthorization {
+    return this.authorizeImageUpload.execute();
   }
 
   @Get()

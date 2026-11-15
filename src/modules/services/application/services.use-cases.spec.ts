@@ -1,5 +1,7 @@
 import type { ServiceCategory } from '../domain/service-category.js';
 import {
+  ImageUploadsUnavailableError,
+  InvalidServiceImageError,
   NotServiceOwnerError,
   ServiceNotFoundError,
 } from '../domain/services.errors.js';
@@ -20,6 +22,135 @@ describe('casos de uso de serviços', () => {
       const service = await ctx.createService.execute('p1', validService);
       expect(service).toMatchObject({ ...validService, providerId: 'p1' });
       expect(service.id).toBeTruthy();
+    });
+  });
+
+  describe('imagem', () => {
+    const IMAGEM = 'https://imagens.teste/a.jpg';
+    const OUTRA = 'https://imagens.teste/b.jpg';
+
+    it('um serviço novo começa sem imagem', async () => {
+      const s = await ctx.createService.execute('p1', validService);
+      expect(s.imageUrl).toBeNull();
+    });
+
+    it('guarda a imagem indicada ao criar', async () => {
+      const s = await ctx.createService.execute('p1', {
+        ...validService,
+        imageUrl: IMAGEM,
+      });
+      expect(s.imageUrl).toBe(IMAGEM);
+    });
+
+    it('imageUrl a null ao criar é o mesmo que não ter imagem', async () => {
+      const s = await ctx.createService.execute('p1', {
+        ...validService,
+        imageUrl: null,
+      });
+      expect(s.imageUrl).toBeNull();
+    });
+
+    it.each([
+      'https://evil.com/a.jpg',
+      'http://imagens.teste/a.jpg',
+      'javascript:alert(1)',
+      'a.jpg',
+      '',
+    ])(
+      'recusa criar com um endereço que não é de uma imagem enviada: "%s"',
+      async (imageUrl) => {
+        await expect(
+          ctx.createService.execute('p1', { ...validService, imageUrl }),
+        ).rejects.toBeInstanceOf(InvalidServiceImageError);
+        expect(
+          (await ctx.listServices.execute({ page: 1, pageSize: 20 })).total,
+        ).toBe(0);
+      },
+    );
+
+    it('o dono põe e muda a imagem', async () => {
+      const { id } = await ctx.createService.execute('p1', validService);
+      expect(
+        (await ctx.updateService.execute('p1', id, { imageUrl: IMAGEM }))
+          .imageUrl,
+      ).toBe(IMAGEM);
+      expect(
+        (await ctx.updateService.execute('p1', id, { imageUrl: OUTRA }))
+          .imageUrl,
+      ).toBe(OUTRA);
+    });
+
+    it('null tira a imagem, e não mexe no resto', async () => {
+      const { id } = await ctx.createService.execute('p1', {
+        ...validService,
+        imageUrl: IMAGEM,
+      });
+      const s = await ctx.updateService.execute('p1', id, { imageUrl: null });
+      expect(s).toMatchObject({ ...validService, imageUrl: null });
+    });
+
+    it('editar outro campo mantém a imagem', async () => {
+      const { id } = await ctx.createService.execute('p1', {
+        ...validService,
+        imageUrl: IMAGEM,
+      });
+      const s = await ctx.updateService.execute('p1', id, {
+        name: 'Outro nome',
+      });
+      expect(s.imageUrl).toBe(IMAGEM);
+    });
+
+    it('recusa mudar para um endereço estranho, e a imagem anterior fica', async () => {
+      const { id } = await ctx.createService.execute('p1', {
+        ...validService,
+        imageUrl: IMAGEM,
+      });
+      await expect(
+        ctx.updateService.execute('p1', id, {
+          imageUrl: 'https://evil.com/x.jpg',
+        }),
+      ).rejects.toBeInstanceOf(InvalidServiceImageError);
+      expect((await ctx.getService.execute(id)).imageUrl).toBe(IMAGEM);
+    });
+
+    it('quem não é o dono não muda a imagem (403 antes de validar o endereço)', async () => {
+      const { id } = await ctx.createService.execute('p1', validService);
+      await expect(
+        ctx.updateService.execute('p2', id, { imageUrl: IMAGEM }),
+      ).rejects.toBeInstanceOf(NotServiceOwnerError);
+    });
+
+    it('com o armazenamento indisponível, nenhuma imagem é aceite, mas tirá-la ainda se pode', async () => {
+      const { id } = await ctx.createService.execute('p1', {
+        ...validService,
+        imageUrl: IMAGEM,
+      });
+      ctx.images.available = false;
+      await expect(
+        ctx.createService.execute('p1', { ...validService, imageUrl: IMAGEM }),
+      ).rejects.toBeInstanceOf(InvalidServiceImageError);
+      expect(
+        (await ctx.updateService.execute('p1', id, { imageUrl: null }))
+          .imageUrl,
+      ).toBeNull();
+    });
+
+    it('autorizar um envio devolve a autorização do armazenamento', () => {
+      expect(
+        ctx.authorizeImageUpload.execute(new Date('2026-11-15T10:00:00Z')),
+      ).toMatchObject({
+        uploadUrl: 'https://upload.teste/imagens',
+        timestamp: Math.floor(
+          new Date('2026-11-15T10:00:00Z').getTime() / 1000,
+        ),
+      });
+    });
+
+    it('autorizar um envio falha se o armazenamento não está configurado', () => {
+      ctx.images.available = false;
+      expect(() => ctx.authorizeImageUpload.execute()).toThrow(
+        ImageUploadsUnavailableError,
+      );
     });
   });
 

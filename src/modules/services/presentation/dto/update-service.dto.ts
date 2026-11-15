@@ -38,4 +38,10 @@ export class UpdateServiceDto {
   @IsOptional()
   @IsEnum(ServiceCategory)
   category?: ServiceCategory;
+
+  /** Um endereço de imagem enviada, ou `null` para tirar a imagem. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string | null;
 }

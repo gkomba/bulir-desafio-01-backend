@@ -2,12 +2,16 @@ import {
   ArgumentsHost,
   Catch,
   ExceptionFilter,
+  BadRequestException,
   ForbiddenException,
   HttpException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  ImageUploadsUnavailableError,
+  InvalidServiceImageError,
   NotServiceOwnerError,
   ServiceNotFoundError,
   ServicesDomainError,
@@ -17,6 +21,12 @@ import {
 export function toHttpException(error: ServicesDomainError): HttpException {
   if (error instanceof ServiceNotFoundError) {
     return new NotFoundException(error.message);
+  }
+  if (error instanceof InvalidServiceImageError) {
+    return new BadRequestException(error.message);
+  }
+  if (error instanceof ImageUploadsUnavailableError) {
+    return new ServiceUnavailableException(error.message);
   }
   if (error instanceof NotServiceOwnerError) {
     return new ForbiddenException(error.message);
