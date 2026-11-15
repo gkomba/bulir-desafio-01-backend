@@ -42,6 +42,8 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:?defina FRONTEND_URL}
       RESEND_API_KEY: ${RESEND_API_KEY:?defina RESEND_API_KEY}
       MAIL_FROM: ${MAIL_FROM:-onboarding@resend.dev}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
     healthcheck:
       # A imagem alpine não tem curl, mas o wget do busybox chega. Falha se /health não devolver 2xx.
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:$${PORT:-3000}/health || exit 1"]

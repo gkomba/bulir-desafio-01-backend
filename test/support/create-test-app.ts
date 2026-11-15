@@ -37,9 +37,9 @@ export async function createTestApp(): Promise<TestApp> {
   process.env.FRONTEND_URL = 'http://front.test';
   process.env.RESEND_API_KEY = 're_unused';
   // Um Cloudinary de mentira: as assinaturas e os endereços verificam-se de verdade, sem rede.
-  process.env.CLOUDINARY_CLOUD_NAME ??= 'nuvem-teste';
-  process.env.CLOUDINARY_API_KEY ??= 'chave-teste';
-  process.env.CLOUDINARY_API_SECRET ??= 'segredo-teste';
+  process.env.CLOUDINARY_CLOUD_NAME = 'nuvem-teste';
+  process.env.CLOUDINARY_API_KEY = 'chave-teste';
+  process.env.CLOUDINARY_API_SECRET = 'segredo-teste';
 
   const users = new InMemoryUserRepository();
   const mail = new FakeMailSender();

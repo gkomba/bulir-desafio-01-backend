@@ -260,9 +260,10 @@ describe('Serviços (e2e)', () => {
       });
 
       it('sem o Cloudinary configurado, responde 503', async () => {
+        const { app: semConfig } = await createTestApp();
+        // O Cloudinary lê-se do ambiente a cada pedido, por isso basta esvaziá-lo agora.
         const antes = process.env.CLOUDINARY_CLOUD_NAME;
         process.env.CLOUDINARY_CLOUD_NAME = '';
-        const { app: semConfig } = await createTestApp();
         try {
           const provider = await signUp(semConfig, 'PROVIDER');
           const res = await provider.http

@@ -59,12 +59,12 @@ docker compose exec api npm run seed      # dentro do contentor
 SEED_API_URL=http://localhost:4000/v1 npm run seed   # se a API não estiver na porta 3000
 ```
 
-| Conta | Perfil | Notas |
-| --- | --- | --- |
-| `barbeiro@seed.bulir.dev` | prestador | Corte de cabelo e Barba |
-| `massagista@seed.bulir.dev` | prestador | Massagem relaxante e Massagem desportiva |
-| `ana@seed.bulir.dev` | cliente | Saldo inicial de 50 000,00 Kz (5 000 000 cêntimos) e 3 reservas (confirmada, cancelada e concluída) |
-| `bruno@seed.bulir.dev` | cliente | Saldo inicial de 2 000,00 Kz (200 000 cêntimos), sem reservas |
+| Conta                       | Perfil    | Notas                                                                                               |
+| --------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
+| `barbeiro@seed.bulir.dev`   | prestador | Corte de cabelo e Barba                                                                             |
+| `massagista@seed.bulir.dev` | prestador | Massagem relaxante e Massagem desportiva                                                            |
+| `ana@seed.bulir.dev`        | cliente   | Saldo inicial de 50 000,00 Kz (5 000 000 cêntimos) e 3 reservas (confirmada, cancelada e concluída) |
+| `bruno@seed.bulir.dev`      | cliente   | Saldo inicial de 2 000,00 Kz (200 000 cêntimos), sem reservas                                       |
 
 Todas usam a senha `Senha-Segura-123`.
 
@@ -74,18 +74,19 @@ Todas usam a senha `Senha-Segura-123`.
 
 ## Variáveis de ambiente
 
-| Variável                                            | Descrição                                                                            |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `PORT`                                              | Porta da API (por defeito 3000).                                                     |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Credenciais do Postgres usadas pelo Compose.                                         |
-| `DB_PORT`                                           | Porta do Postgres exposta no host (dev).                                             |
-| `DATABASE_URL`                                      | Ligação à base de dados. No Compose é calculada a partir das variáveis acima.        |
-| `JWT_SECRET`                                        | Segredo de assinatura do access token. Obrigatório. Gere com `openssl rand -hex 32`. |
-| `FRONTEND_URL`                                      | Base do link enviado no e-mail de recuperação de senha. Obrigatório.                 |
-| `CORS_ORIGINS`                                      | Origens de navegador autorizadas, separadas por vírgulas (ver CORS). Opcional.       |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Conta do Cloudinary para as imagens dos serviços (ver Imagens). Opcionais: sem elas, o envio de imagens responde 503. |
-| `RESEND_API_KEY`                                    | Chave da API do Resend. Obrigatória.                                                 |
-| `MAIL_FROM`                                         | Remetente. Com `onboarding@resend.dev` só se entrega ao dono da conta Resend.        |
+| Variável                                                               | Descrição                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                                                 | Porta da API (por defeito 3000).                                                                                                                                                                                                                                                |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`                    | Credenciais do Postgres usadas pelo Compose.                                                                                                                                                                                                                                    |
+| `DB_PORT`                                                              | Porta do Postgres exposta no host (dev).                                                                                                                                                                                                                                        |
+| `DATABASE_URL`                                                         | Ligação à base de dados. No Compose é calculada a partir das variáveis acima.                                                                                                                                                                                                   |
+| `JWT_SECRET`                                                           | Segredo de assinatura do access token. Obrigatório. Gere com `openssl rand -hex 32`. Em produção (`NODE_ENV=production`) a API não arranca com menos de 32 caracteres nem com o valor de exemplo.                                                                               |
+| `FRONTEND_URL`                                                         | Base do link enviado no e-mail de recuperação de senha. Obrigatório.                                                                                                                                                                                                            |
+| `CORS_ORIGINS`                                                         | Origens de navegador autorizadas, separadas por vírgulas (ver CORS). Opcional.                                                                                                                                                                                                  |
+| `TRUST_PROXY`                                                          | Número de proxies entre a internet e a API (1 a 5). Opcional. Atrás de um proxy (Render, Railway, nginx) defina `1`: sem isto, o limite de pedidos conta o IP do proxy e é partilhado por todos os utilizadores. Tem de ser exatamente o número de proxies: se for maior, o cliente consegue forjar o IP e fugir ao limite. Sem proxy, deixe vazio. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Conta do Cloudinary para as imagens dos serviços (ver Imagens). Opcionais: sem elas, o envio de imagens responde 503.                                                                                                                                                           |
+| `RESEND_API_KEY`                                                       | Chave da API do Resend. Obrigatória.                                                                                                                                                                                                                                            |
+| `MAIL_FROM`                                                            | Remetente. Com `onboarding@resend.dev` só se entrega ao dono da conta Resend.                                                                                                                                                                                                   |
 
 O `.env` nunca é versionado. Só o `.env.example`, com placeholders.
 
@@ -93,27 +94,27 @@ O `.env` nunca é versionado. Só o `.env.example`, com placeholders.
 
 Todas as rotas têm o prefixo `/v1`, exceto `GET /health`. A documentação completa, com os esquemas, está em `/docs`.
 
-| Método e rota                                 | Quem                 | Descrição                                                          |
-| --------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
+| Método e rota                                 | Quem                 | Descrição                                                               |
+| --------------------------------------------- | -------------------- | ----------------------------------------------------------------------- |
 | `POST /auth/register`                         | público              | Regista um utilizador. Prestadores enviam também o `nif`; clientes não. |
-| `POST /auth/login`                            | público              | Autentica e define os cookies.                                     |
-| `POST /auth/refresh`                          | cookie de refresh    | Roda o refresh token e emite novos cookies (ver clientes móveis).   |
-| `POST /auth/logout`                           | público              | Revoga o refresh token e limpa os cookies.                         |
-| `GET /auth/me`                                | autenticado          | Utilizador atual, com o saldo.                                     |
-| `POST /auth/forgot-password`                  | público              | Envia o e-mail de recuperação. Responde sempre 202.                |
-| `POST /auth/reset-password`                   | público              | Define a nova senha com o token do e-mail.                         |
-| `POST /payments`                              | cliente              | Carrega saldo com um pagamento simulado. Aceita `Idempotency-Key`. |
-| `GET /payments`, `GET /payments/:id`          | cliente              | Histórico de pagamentos (filtro `status`, paginado) e detalhe.     |
-| `POST /services`                              | prestador            | Cria um serviço (com `category` e `imageUrl`, opcionais).          |
-| `POST /services/image-signature`              | prestador            | Autoriza o envio de uma imagem (assinatura de curta duração).      |
-| `GET /services`, `GET /services/:id`          | autenticado          | Lista (paginada, filtros `providerId` e `category`) e consulta.    |
-| `PATCH /services/:id`, `DELETE /services/:id` | prestador dono       | Altera e remove.                                                   |
-| `POST /bookings`                              | cliente              | Cria uma reserva e move o saldo. Aceita `Idempotency-Key`.         |
-| `GET /bookings`, `GET /bookings/:id`          | autenticado          | Histórico (filtro `status`, paginado) e detalhe.                   |
-| `PATCH /bookings/:id`                         | cliente dono         | Reagenda uma reserva ativa.                                        |
-| `POST /bookings/:id/cancel`                   | cliente dono         | Cancela e devolve o valor.                                         |
-| `POST /bookings/:id/complete`                 | prestador do serviço | Marca como concluída.                                              |
-| `GET /health` (sem `/v1`)                     | público              | Estado da API e da base de dados (200, ou 503 se esta falhar).     |
+| `POST /auth/login`                            | público              | Autentica e define os cookies.                                          |
+| `POST /auth/refresh`                          | cookie de refresh    | Roda o refresh token e emite novos cookies (ver clientes móveis).       |
+| `POST /auth/logout`                           | público              | Revoga o refresh token e limpa os cookies.                              |
+| `GET /auth/me`                                | autenticado          | Utilizador atual, com o saldo.                                          |
+| `POST /auth/forgot-password`                  | público              | Envia o e-mail de recuperação. Responde sempre 202.                     |
+| `POST /auth/reset-password`                   | público              | Define a nova senha com o token do e-mail.                              |
+| `POST /payments`                              | cliente              | Carrega saldo com um pagamento simulado. Aceita `Idempotency-Key`.      |
+| `GET /payments`, `GET /payments/:id`          | cliente              | Histórico de pagamentos (filtro `status`, paginado) e detalhe.          |
+| `POST /services`                              | prestador            | Cria um serviço (com `category` e `imageUrl`, opcionais).               |
+| `POST /services/image-signature`              | prestador            | Autoriza o envio de uma imagem (assinatura de curta duração).           |
+| `GET /services`, `GET /services/:id`          | autenticado          | Lista (paginada, filtros `providerId` e `category`) e consulta.         |
+| `PATCH /services/:id`, `DELETE /services/:id` | prestador dono       | Altera e remove.                                                        |
+| `POST /bookings`                              | cliente              | Cria uma reserva e move o saldo. Aceita `Idempotency-Key`.              |
+| `GET /bookings`, `GET /bookings/:id`          | autenticado          | Histórico (filtro `status`, paginado) e detalhe.                        |
+| `PATCH /bookings/:id`                         | cliente dono         | Reagenda uma reserva ativa.                                             |
+| `POST /bookings/:id/cancel`                   | cliente dono         | Cancela e devolve o valor.                                              |
+| `POST /bookings/:id/complete`                 | prestador do serviço | Marca como concluída.                                                   |
+| `GET /health` (sem `/v1`)                     | público              | Estado da API e da base de dados (200, ou 503 se esta falhar).          |
 
 ### Exemplo
 
@@ -142,7 +143,7 @@ Todos os valores monetários estão em **Kwanza (AOA)** e são sempre **inteiros
 | Código | Quando                                                                                                                                          |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | 202    | Pedido aceite mas ainda sem resultado (por exemplo, repetir uma `Idempotency-Key` cujo pagamento ainda está em curso), ou recuperação de senha. |
-| 400    | Corpo, parâmetros ou query inválidos, campos desconhecidos, data no passado, prestador sem NIF ou cliente com NIF. |
+| 400    | Corpo, parâmetros ou query inválidos, campos desconhecidos, data no passado, prestador sem NIF ou cliente com NIF.                              |
 | 401    | Sem sessão, token inválido ou expirado, credenciais erradas.                                                                                    |
 | 402    | Pagamento recusado pelo simulador. O corpo traz o pagamento com `status: FAILED` e o motivo.                                                    |
 | 403    | Perfil sem permissão (por exemplo, um cliente a criar um serviço) ou prestador que não é o dono.                                                |
