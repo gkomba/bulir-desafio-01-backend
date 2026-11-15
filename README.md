@@ -61,8 +61,8 @@ SEED_API_URL=http://localhost:4000/v1 npm run seed   # se a API não estiver na 
 
 | Conta                       | Perfil    | Notas                                                                                               |
 | --------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
-| `barbeiro@seed.bulir.dev`   | prestador | Corte de cabelo e Barba                                                                             |
-| `massagista@seed.bulir.dev` | prestador | Massagem relaxante e Massagem desportiva                                                            |
+| `barbeiro@seed.bulir.dev`   | prestador | Corte de cabelo, Barba, Canalização, Pintura, Aulas de matemática e Montagem de computador          |
+| `massagista@seed.bulir.dev` | prestador | Massagens, Lavagem automóvel, Decoração de festas, Reparação de telemóveis e Aulas de inglês        |
 | `ana@seed.bulir.dev`        | cliente   | Saldo inicial de 50 000,00 Kz (5 000 000 cêntimos) e 3 reservas (confirmada, cancelada e concluída) |
 | `bruno@seed.bulir.dev`      | cliente   | Saldo inicial de 2 000,00 Kz (200 000 cêntimos), sem reservas                                       |
 
