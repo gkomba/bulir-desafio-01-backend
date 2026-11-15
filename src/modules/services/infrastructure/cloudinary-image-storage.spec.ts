@@ -129,7 +129,6 @@ describe('CloudinaryImageStorage.isOwnImageUrl', () => {
     `${base}/v1700000000/bulir/services/abc123.jpg`,
     `${base}/bulir/services/abc123.png`,
     `${base}/v1/bulir/services/abc_123-XYZ.webp`,
-    `${base}/v1/bulir/services/abc.JPG`,
     `${base}/c_fill,w_400,h_400/v1700000000/bulir/services/abc123.jpeg`,
     `${base}/c_fill,w_400,h_400,q_auto,f_auto/v1/bulir/services/abc123.jpg`,
   ])('aceita %s', (url) => {
@@ -179,6 +178,35 @@ describe('CloudinaryImageStorage.isOwnImageUrl', () => {
       'https://res.cloudinary.com:8443/minha-nuvem/image/upload/v1/bulir/services/a.jpg',
     ],
     ['a tentar subir de pasta', `${base}/v1/bulir/services/../../outra/a.jpg`],
+    [
+      'com a extensão em maiúsculas (o Cloudinary distingue-as)',
+      `${base}/v1/bulir/services/abc.JPG`,
+    ],
+    ['com a pasta em maiúsculas', `${base}/v1/Bulir/Services/abc.jpg`],
+    ['com um espaço no princípio', ` ${base}/v1/bulir/services/a.jpg`],
+    ['com um espaço no fim', `${base}/v1/bulir/services/a.jpg `],
+    ['com uma quebra de linha no meio', `${base}/v1/bulir/services/a\n.jpg`],
+    [
+      'com uma tabulação',
+      `https://res.cloudinary.com/minha-nuvem/image/up\tload/v1/bulir/services/a.jpg`,
+    ],
+    ['com %2e%2e a subir de pasta', `${base}/x/%2e%2e/bulir/services/a.jpg`],
+    [
+      'com ..  a subir de pasta (já resolvido pelo URL)',
+      `${base}/x/../bulir/services/a.jpg`,
+    ],
+    [
+      'com o anfitrião em maiúsculas',
+      'https://RES.cloudinary.com/minha-nuvem/image/upload/v1/bulir/services/a.jpg',
+    ],
+    [
+      'com o ponto final do anfitrião',
+      'https://res.cloudinary.com./minha-nuvem/image/upload/v1/bulir/services/a.jpg',
+    ],
+    [
+      'com userinfo disfarçado',
+      'https://res.cloudinary.com@evil.com/minha-nuvem/image/upload/v1/bulir/services/a.jpg',
+    ],
     ['vazio', ''],
     ['texto que não é um endereço', 'não é um endereço'],
     ['javascript:', 'javascript:alert(1)'],

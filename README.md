@@ -177,7 +177,7 @@ As imagens ficam no [Cloudinary](https://cloudinary.com), e **o ficheiro nunca p
 3. O Cloudinary responde com o `secure_url`. A app indica-o em `imageUrl` ao criar ou editar o serviço (`PATCH` com `"imageUrl": null` tira a imagem).
 
 - **O segredo nunca sai do servidor.** A assinatura cobre a pasta (`bulir/services`), os formatos (`jpg`, `jpeg`, `png`, `webp`) e o instante: a app não os pode alterar, e a assinatura vale poucos minutos.
-- **A API só guarda endereços de imagens da sua conta.** Um `imageUrl` tem de ser `https://res.cloudinary.com/<conta>/image/upload/[...]/bulir/services/<nome>.<formato>`, sem parâmetros, credenciais nem porta. Qualquer outro dá 400: não se guardam endereços arbitrários.
+- **A API só guarda endereços de imagens da sua conta.** Um `imageUrl` tem de ser `https://res.cloudinary.com/<conta>/image/upload/[...]/bulir/services/<nome>.<formato>`, sem parâmetros, credenciais nem porta, com a pasta e o formato em minúsculas e exatamente como o Cloudinary o devolve (nada de espaços, `..` nem maiúsculas no anfitrião, porque o que se guarda é o texto recebido). Qualquer outro dá 400: não se guardam endereços arbitrários.
 - Só os prestadores pedem a assinatura, e só o dono do serviço muda a imagem.
 - Sem as três variáveis `CLOUDINARY_*`, a assinatura responde 503 e nenhuma imagem é aceite, mas tudo o resto funciona.
 - Limitação: quando uma imagem é substituída ou removida, a antiga continua no Cloudinary (apagá-la exigiria outra chamada com o segredo). Pode limpar-se mais tarde.

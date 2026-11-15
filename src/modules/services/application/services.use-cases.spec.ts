@@ -113,6 +113,17 @@ describe('casos de uso de serviços', () => {
       expect((await ctx.getService.execute(id)).imageUrl).toBe(IMAGEM);
     });
 
+    it("recusa mudar para um texto vazio: não se grava '' como imagem", async () => {
+      const { id } = await ctx.createService.execute('p1', {
+        ...validService,
+        imageUrl: IMAGEM,
+      });
+      await expect(
+        ctx.updateService.execute('p1', id, { imageUrl: '' }),
+      ).rejects.toBeInstanceOf(InvalidServiceImageError);
+      expect((await ctx.getService.execute(id)).imageUrl).toBe(IMAGEM);
+    });
+
     it('quem não é o dono não muda a imagem (403 antes de validar o endereço)', async () => {
       const { id } = await ctx.createService.execute('p1', validService);
       await expect(

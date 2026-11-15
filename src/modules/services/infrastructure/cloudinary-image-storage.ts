@@ -67,6 +67,10 @@ export class CloudinaryImageStorage extends ImageStorage {
     } catch {
       return false;
     }
+    // O que se guarda é o texto original, por isso tem de ser já o endereço normalizado:
+    // `new URL` tira espaços e quebras de linha, resolve `..` e `%2e%2e` e põe o anfitrião
+    // em minúsculas, e nada disso pode passar despercebido.
+    if (url.href !== value) return false;
     // Só https, no domínio das imagens do Cloudinary, na conta e na pasta certas, sem
     // credenciais, porta, parâmetros nem fragmento.
     if (
@@ -82,11 +86,11 @@ export class CloudinaryImageStorage extends ImageStorage {
     }
     const prefix = `/${cloudName}/image/upload/`;
     if (!url.pathname.startsWith(prefix)) return false;
-    // [transformações/][v123456/]bulir/services/<nome>.<formato>
     const rest = url.pathname.slice(prefix.length);
+    // [transformações/][v123456/]bulir/services/<nome>.<formato>
+    // O Cloudinary distingue maiúsculas nos caminhos: a pasta e o formato são em minúsculas.
     return new RegExp(
       `^([A-Za-z0-9_,.:-]+/)*${IMAGE_FOLDER}/[A-Za-z0-9_-]+\\.(jpg|jpeg|png|webp)$`,
-      'i',
     ).test(rest);
   }
 

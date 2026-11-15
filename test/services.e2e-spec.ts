@@ -270,7 +270,9 @@ describe('Serviços (e2e)', () => {
             .expect(503);
           expect(res.body.message).toMatch(/não está disponível/);
         } finally {
-          process.env.CLOUDINARY_CLOUD_NAME = antes;
+          // Atribuir `undefined` deixaria a string "undefined" no ambiente.
+          if (antes === undefined) delete process.env.CLOUDINARY_CLOUD_NAME;
+          else process.env.CLOUDINARY_CLOUD_NAME = antes;
           await semConfig.close();
         }
       });
@@ -371,6 +373,26 @@ describe('Serviços (e2e)', () => {
       ).toBe(OUTRA);
       const sem = await patch({ imageUrl: null }).expect(200);
       expect(sem.body).toMatchObject({ imageUrl: null, name: 'Novo nome' });
+    });
+
+    it('recusa um imageUrl vazio no PATCH, tal como ao criar', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const { body } = await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: IMAGEM })
+        .expect(201);
+      await provider.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ imageUrl: '' })
+        .expect(400);
+      await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: '' })
+        .expect(400);
+      expect(
+        (await provider.http.get(`/v1/services/${body.id}`).expect(200)).body
+          .imageUrl,
+      ).toBe(IMAGEM);
     });
 
     it('um PATCH só com imageUrl conta como alteração (não dá 400 de "nada a alterar")', async () => {

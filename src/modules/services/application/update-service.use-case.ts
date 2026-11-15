@@ -24,7 +24,11 @@ export class UpdateService {
     if (!service) throw new ServiceNotFoundError();
     if (service.providerId !== providerId) throw new NotServiceOwnerError();
     // `null` tira a imagem; um endereço tem de ser de uma imagem enviada para a plataforma.
-    if (patch.imageUrl && !this.images.isOwnImageUrl(patch.imageUrl)) {
+    if (
+      patch.imageUrl !== undefined &&
+      patch.imageUrl !== null &&
+      !this.images.isOwnImageUrl(patch.imageUrl)
+    ) {
       throw new InvalidServiceImageError();
     }
     return this.services.update(serviceId, patch);
