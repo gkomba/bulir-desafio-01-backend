@@ -16,6 +16,15 @@ describe('assertStrongJwtSecret', () => {
     },
   );
 
+  it.each(['Production', ' production ', 'PRODUCTION'])(
+    'o NODE_ENV "%s" também conta como produção',
+    (env) => {
+      expect(() => assertStrongJwtSecret('change-me', env)).toThrow(
+        /JWT_SECRET é fraco/,
+      );
+    },
+  );
+
   it('aceita exatamente 32 caracteres', () => {
     expect(assertStrongJwtSecret('b'.repeat(32), 'production')).toHaveLength(
       32,

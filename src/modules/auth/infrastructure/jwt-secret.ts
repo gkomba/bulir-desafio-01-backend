@@ -10,7 +10,7 @@ export function assertStrongJwtSecret(
   secret: string,
   nodeEnv: string | undefined,
 ): string {
-  if (nodeEnv !== 'production') return secret;
+  if (nodeEnv?.trim().toLowerCase() !== 'production') return secret;
   const weak =
     secret.length < MIN_LENGTH ||
     PLACEHOLDERS.some((value) => secret.toLowerCase().startsWith(value));
