@@ -68,6 +68,7 @@ SEED_API_URL=http://localhost:4000/v1 npm run seed   # se a API não estiver na 
 
 Todas usam a senha `Senha-Segura-123`.
 
+- Cada serviço leva uma foto (`scripts/seed-images/`, com os créditos em `CREDITS.md`). O seed pede a assinatura à API, envia a imagem ao Cloudinary e guarda o endereço no serviço, só uma vez por serviço. Sem Cloudinary configurado, avisa e segue sem fotos.
 - O seed fala com a própria API, por isso respeita as regras de negócio. O saldo é carregado pelo simulador de pagamentos, com `Idempotency-Key`. Pode repetir-se: não duplica utilizadores, serviços, reservas nem saldo. Para recomeçar do zero, `docker compose down -v`.
 - Recusa correr com `NODE_ENV=production` ou contra uma API que não seja local, e não faz parte da imagem de produção.
 - O `login` tem um limite de 5 pedidos por minuto. Se o seed o atingir, espera e repete sozinho.

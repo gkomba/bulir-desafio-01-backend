@@ -14,6 +14,8 @@
  * Todas as contas usam a senha SEED_PASSWORD, definida abaixo.
  */
 
+import { readFile } from 'node:fs/promises';
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const API_URL = (
   process.env.SEED_API_URL ?? `http://localhost:${process.env.PORT ?? 3000}/v1`
@@ -29,36 +31,42 @@ const PROVIDERS = [
     services: [
       {
         name: 'Corte de cabelo',
+        image: 'corte-de-cabelo.jpg',
         description: 'Corte masculino com acabamento',
         priceCents: 500_000,
         category: 'BEAUTY',
       },
       {
         name: 'Barba',
+        image: 'barba.jpg',
         description: 'Aparar e modelar a barba',
         priceCents: 300_000,
         category: 'BEAUTY',
       },
       {
         name: 'Canalização',
+        image: 'canalizacao.jpg',
         description: 'Reparação de fugas e torneiras',
         priceCents: 800000,
         category: 'HOME',
       },
       {
         name: 'Pintura de interiores',
+        image: 'pintura-de-interiores.jpg',
         description: 'Pintura de uma divisão com tinta incluída',
         priceCents: 2500000,
         category: 'HOME',
       },
       {
         name: 'Aulas de matemática',
+        image: 'aulas-de-matematica.jpg',
         description: 'Explicações ao domicílio, 1 hora',
         priceCents: 400000,
         category: 'EDUCATION',
       },
       {
         name: 'Montagem de computador',
+        image: 'montagem-de-computador.jpg',
         description: 'Montagem e instalação do sistema',
         priceCents: 1000000,
         category: 'TECHNOLOGY',
@@ -72,36 +80,42 @@ const PROVIDERS = [
     services: [
       {
         name: 'Massagem relaxante',
+        image: 'massagem-relaxante.jpg',
         description: 'Sessão de 60 minutos',
         priceCents: 1_500_000,
         category: 'HEALTH',
       },
       {
         name: 'Massagem desportiva',
+        image: 'massagem-desportiva.jpg',
         description: 'Sessão de 45 minutos',
         priceCents: 1_200_000,
         category: 'HEALTH',
       },
       {
         name: 'Lavagem automóvel',
+        image: 'lavagem-automovel.jpg',
         description: 'Lavagem completa interior e exterior',
         priceCents: 350000,
         category: 'AUTOMOTIVE',
       },
       {
         name: 'Decoração de festas',
+        image: 'decoracao-de-festas.jpg',
         description: 'Balões e mesa para aniversários',
         priceCents: 1800000,
         category: 'EVENTS',
       },
       {
         name: 'Reparação de telemóveis',
+        image: 'reparacao-de-telemoveis.jpg',
         description: 'Troca de ecrã e bateria',
         priceCents: 900000,
         category: 'TECHNOLOGY',
       },
       {
         name: 'Aulas de inglês',
+        image: 'aulas-de-ingles.jpg',
         description: 'Conversação, 1 hora',
         priceCents: 450000,
         category: 'EDUCATION',
@@ -179,6 +193,7 @@ function session() {
   return {
     get: (path) => request('GET', path),
     post: (path, body, headers) => request('POST', path, body, headers),
+    patch: (path, body) => request('PATCH', path, body),
   };
 }
 
@@ -213,6 +228,40 @@ async function signIn(user, role) {
   return { http, id: me.id };
 }
 
+const IMAGES_DIR = new URL('./seed-images/', import.meta.url);
+
+/**
+ * Põe a foto no serviço: pede a assinatura à API, envia a imagem ao Cloudinary e guarda o
+ * endereço no serviço. Sem Cloudinary configurado a seed continua, só sem fotos.
+ */
+async function attachImage(provider, service, file) {
+  const auth = await provider.http.post('/services/image-signature');
+  if (auth.status !== 200 && auth.status !== 201) {
+    console.log(`    sem foto em ${service.name}: a API não autorizou o envio (HTTP ${auth.status})`);
+    return;
+  }
+  const { uploadUrl, apiKey, timestamp, folder, allowedFormats, signature } = auth.data;
+  const form = new FormData();
+  form.append('api_key', apiKey);
+  form.append('timestamp', String(timestamp));
+  form.append('folder', folder);
+  form.append('allowed_formats', allowedFormats);
+  form.append('signature', signature);
+  form.append('file', new Blob([await readFile(new URL(file, IMAGES_DIR))]), file);
+  const upload = await fetch(uploadUrl, { method: 'POST', body: form });
+  const uploaded = await upload.json().catch(() => ({}));
+  if (!upload.ok || !uploaded.secure_url) {
+    console.log(`    sem foto em ${service.name}: o Cloudinary recusou (HTTP ${upload.status})`);
+    return;
+  }
+  expect(
+    await provider.http.patch(`/services/${service.id}`, { imageUrl: uploaded.secure_url }),
+    [200],
+    `pôr a foto em ${service.name}`,
+  );
+  console.log(`    foto  ${service.name}`);
+}
+
 async function seedServices(provider, wanted) {
   const existing = expect(
     await provider.http.get(`/services?providerId=${provider.id}&pageSize=100`),
@@ -220,19 +269,17 @@ async function seedServices(provider, wanted) {
     'listar serviços',
   ).items;
   const created = [];
-  for (const service of wanted) {
-    const found = existing.find((s) => s.name === service.name);
-    if (found) {
-      created.push(found);
-      continue;
-    }
-    created.push(
+  for (const { image, ...service } of wanted) {
+    const record =
+      existing.find((s) => s.name === service.name) ??
       expect(
         await provider.http.post('/services', service),
         [201],
         `criar ${service.name}`,
-      ),
-    );
+      );
+    // Só se põe a foto uma vez: repetir a seed não envia nada outra vez.
+    if (image && !record.imageUrl) await attachImage(provider, record, image);
+    created.push(record);
   }
   return created;
 }
