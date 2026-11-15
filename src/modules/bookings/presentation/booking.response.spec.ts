@@ -38,6 +38,27 @@ describe('toBookingResponse', () => {
     );
   });
 
+  it('devolve exatamente os campos da reserva mais os dois nomes', () => {
+    expect(Object.keys(toBookingResponse(entity, names)).sort()).toEqual(
+      [
+        'cancelledAt',
+        'clientId',
+        'clientName',
+        'completedAt',
+        'createdAt',
+        'id',
+        'priceCents',
+        'providerId',
+        'providerName',
+        'scheduledAt',
+        'serviceId',
+        'serviceName',
+        'status',
+        'updatedAt',
+      ].sort(),
+    );
+  });
+
   it('mantém os restantes campos da reserva', () => {
     expect(toBookingResponse(entity, names)).toMatchObject({
       id: 'b1',
