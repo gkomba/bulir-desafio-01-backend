@@ -23,6 +23,7 @@ import {
   accessTokenSignOptions,
   JwtAccessTokenService,
 } from './infrastructure/jwt-access-token.service.js';
+import { assertStrongJwtSecret } from './infrastructure/jwt-secret.js';
 import { PrismaPasswordResetRepository } from './infrastructure/prisma-password-reset.repository.js';
 import { PrismaRefreshTokenRepository } from './infrastructure/prisma-refresh-token.repository.js';
 import { ResendMailSender } from './infrastructure/resend-mail-sender.js';
@@ -36,7 +37,10 @@ import { RolesGuard } from './presentation/guards/roles.guard.js';
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
+        secret: assertStrongJwtSecret(
+          config.getOrThrow<string>('JWT_SECRET'),
+          config.get<string>('NODE_ENV'),
+        ),
         signOptions: accessTokenSignOptions,
       }),
     }),
