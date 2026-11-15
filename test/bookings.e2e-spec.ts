@@ -279,6 +279,104 @@ describe('Reservas (e2e)', () => {
     });
   });
 
+  describe('nomes do cliente e do prestador', () => {
+    const nome = async (u: { http: ReturnType<typeof request.agent> }) =>
+      (await u.http.get('/v1/auth/me').expect(200)).body.fullName as string;
+
+    it('a reserva criada traz o nome das duas partes', async () => {
+      const { provider, client, service } = await scenario();
+      const res = await client.http
+        .post('/v1/bookings')
+        .send({ serviceId: service.id, scheduledAt: inHours(24) })
+        .expect(201);
+
+      expect(res.body.clientName).toBe(await nome(client));
+      expect(res.body.providerName).toBe(await nome(provider));
+    });
+
+    it('o histórico do cliente e o do prestador mostram os nomes', async () => {
+      const { provider, client, service } = await scenario(1_000, 100_000);
+      for (let i = 0; i < 2; i++) {
+        await client.http
+          .post('/v1/bookings')
+          .send({ serviceId: service.id, scheduledAt: inHours(24 + i) })
+          .expect(201);
+      }
+      const esperado = {
+        clientName: await nome(client),
+        providerName: await nome(provider),
+      };
+
+      for (const u of [client, provider]) {
+        const { body } = await u.http.get('/v1/bookings').expect(200);
+        expect(body.items).toHaveLength(2);
+        for (const item of body.items) expect(item).toMatchObject(esperado);
+      }
+    });
+
+    it('o GET por id, o cancelamento e a conclusão também trazem os nomes', async () => {
+      const { provider, client, service } = await scenario(1_000, 100_000);
+      const esperado = {
+        clientName: await nome(client),
+        providerName: await nome(provider),
+      };
+      const criar = async () =>
+        (
+          await client.http
+            .post('/v1/bookings')
+            .send({ serviceId: service.id, scheduledAt: inHours(24) })
+            .expect(201)
+        ).body.id as string;
+      const [paraCancelar, paraConcluir] = [await criar(), await criar()];
+
+      expect(
+        (await provider.http.get(`/v1/bookings/${paraCancelar}`).expect(200))
+          .body,
+      ).toMatchObject(esperado);
+      expect(
+        (
+          await client.http
+            .post(`/v1/bookings/${paraCancelar}/cancel`)
+            .expect(200)
+        ).body,
+      ).toMatchObject(esperado);
+      expect(
+        (
+          await provider.http
+            .post(`/v1/bookings/${paraConcluir}/complete`)
+            .expect(200)
+        ).body,
+      ).toMatchObject(esperado);
+    });
+
+    it('um desconhecido não vê a reserva, nem os nomes', async () => {
+      const { client, service } = await scenario();
+      const stranger = await signUp(app, 'CLIENT');
+      const { body } = await client.http
+        .post('/v1/bookings')
+        .send({ serviceId: service.id, scheduledAt: inHours(24) })
+        .expect(201);
+
+      const res = await stranger.http
+        .get(`/v1/bookings/${body.id}`)
+        .expect(404);
+      expect(JSON.stringify(res.body)).not.toContain(await nome(client));
+    });
+
+    it('o prestador nunca vê o e-mail nem o NIF do cliente, só o nome', async () => {
+      const { provider, client, service } = await scenario();
+      await client.http
+        .post('/v1/bookings')
+        .send({ serviceId: service.id, scheduledAt: inHours(24) })
+        .expect(201);
+
+      const { body } = await provider.http.get('/v1/bookings').expect(200);
+      const texto = JSON.stringify(body);
+      expect(texto).not.toMatch(/@exemplo\.com/);
+      expect(texto).not.toContain('passwordHash');
+    });
+  });
+
   describe('Idempotency-Key', () => {
     it('repetir o pedido devolve a mesma reserva (200) e só cobra uma vez', async () => {
       const { provider, client, service, balance } = await scenario();

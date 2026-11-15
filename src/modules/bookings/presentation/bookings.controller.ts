@@ -26,12 +26,14 @@ import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import { User } from '../../auth/presentation/decorators/user.decorator.js';
 import { parseIdempotencyKey } from '../../../shared/http/idempotency-key.js';
 import { Role } from '../../users/domain/role.enum.js';
+import { BookingNames } from '../application/booking-names.js';
 import { CancelBooking } from '../application/cancel-booking.use-case.js';
 import { CompleteBooking } from '../application/complete-booking.use-case.js';
 import { GetBooking } from '../application/get-booking.use-case.js';
 import { ListBookings } from '../application/list-bookings.use-case.js';
 import { PlaceBooking } from '../application/place-booking.use-case.js';
 import { RescheduleBooking } from '../application/reschedule-booking.use-case.js';
+import type { BookingEntity } from '../domain/booking.entity.js';
 import { type BookingResponse, toBookingResponse } from './booking.response.js';
 import { BookingsExceptionFilter } from './bookings-exception.filter.js';
 import { ListBookingsQueryDto } from './dto/list-bookings.query.js';
@@ -50,6 +52,7 @@ export class BookingsController {
     private readonly rescheduleBooking: RescheduleBooking,
     private readonly getBooking: GetBooking,
     private readonly listBookings: ListBookings,
+    private readonly names: BookingNames,
   ) {}
 
   @ApiOperation({
@@ -74,13 +77,17 @@ export class BookingsController {
     if (replayed) {
       res.status(HttpStatus.OK).setHeader('Idempotent-Replayed', 'true');
     }
-    return toBookingResponse(booking);
+    return this.present(booking);
   }
 
   @Get()
   async list(@User() actor: AuthUser, @Query() query: ListBookingsQueryDto) {
     const page = await this.listBookings.execute(actor, query);
-    return { ...page, items: page.items.map(toBookingResponse) };
+    const names = await this.names.of(page.items);
+    return {
+      ...page,
+      items: page.items.map((b) => toBookingResponse(b, names)),
+    };
   }
 
   @Get(':id')
@@ -88,7 +95,7 @@ export class BookingsController {
     @User() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<BookingResponse> {
-    return toBookingResponse(await this.getBooking.execute(actor, id));
+    return this.present(await this.getBooking.execute(actor, id));
   }
 
   @Roles(Role.CLIENT)
@@ -98,7 +105,7 @@ export class BookingsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RescheduleBookingDto,
   ): Promise<BookingResponse> {
-    return toBookingResponse(
+    return this.present(
       await this.rescheduleBooking.execute(
         clientId,
         id,
@@ -114,7 +121,7 @@ export class BookingsController {
     @User('id') clientId: string,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<BookingResponse> {
-    return toBookingResponse(await this.cancelBooking.execute(clientId, id));
+    return this.present(await this.cancelBooking.execute(clientId, id));
   }
 
   @Roles(Role.PROVIDER)
@@ -124,8 +131,10 @@ export class BookingsController {
     @User('id') providerId: string,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<BookingResponse> {
-    return toBookingResponse(
-      await this.completeBooking.execute(providerId, id),
-    );
+    return this.present(await this.completeBooking.execute(providerId, id));
+  }
+
+  private async present(booking: BookingEntity): Promise<BookingResponse> {
+    return toBookingResponse(booking, await this.names.of([booking]));
   }
 }
