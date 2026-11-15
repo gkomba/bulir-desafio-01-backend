@@ -82,6 +82,7 @@ Todas usam a senha `Senha-Segura-123`.
 | `DATABASE_URL`                                      | Ligação à base de dados. No Compose é calculada a partir das variáveis acima.        |
 | `JWT_SECRET`                                        | Segredo de assinatura do access token. Obrigatório. Gere com `openssl rand -hex 32`. |
 | `FRONTEND_URL`                                      | Base do link enviado no e-mail de recuperação de senha. Obrigatório.                 |
+| `CORS_ORIGINS`                                      | Origens de navegador autorizadas, separadas por vírgulas (ver CORS). Opcional.       |
 | `RESEND_API_KEY`                                    | Chave da API do Resend. Obrigatória.                                                 |
 | `MAIL_FROM`                                         | Remetente. Com `onboarding@resend.dev` só se entrega ao dono da conta Resend.        |
 
@@ -164,6 +165,16 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 - **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 5 000 000 000 cêntimos (50 000 000,00 Kz, ver "Teto de saldo"): acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
 - Valor entre 1 e 100 000 000 cêntimos (0,01 Kz a 1 000 000,00 Kz) por pagamento, e no máximo 10 pagamentos por minuto.
 - `GET /payments` e `GET /payments/:id` mostram o histórico do cliente. Só clientes pagam, e os prestadores recebem 403.
+
+## CORS
+
+Um navegador só deixa uma página chamar a API se a API o autorizar (CORS). Isto afeta o frontend web e a app móvel aberta no navegador; as apps nativas (Android, iOS, Expo Go) e o `curl` não são afetados.
+
+- As origens autorizadas vêm de `CORS_ORIGINS`, por exemplo `http://localhost:5173,http://localhost:8081`. Sem ela (ou com ela vazia), usa-se só a origem do `FRONTEND_URL`. Cada origem é exata (esquema, anfitrião e porta): `http://localhost:5174` não é `http://localhost:5173`.
+- **Nunca `*`.** Os cookies de sessão exigem origens explícitas, e a API recusa arrancar com `*` ou com um endereço que não seja `http` ou `https` (também nunca aceita a origem `null` das páginas isoladas).
+- Uma origem não autorizada não recebe `Access-Control-Allow-Origin`, por isso o navegador bloqueia a resposta. O CORS não é autenticação: a API continua a exigir a sessão em todas as rotas protegidas.
+- São permitidos os métodos `GET`, `POST`, `PATCH`, `PUT`, `DELETE` e os cabeçalhos `Content-Type`, `Authorization`, `X-Client-Type` e `Idempotency-Key`, com credenciais. A pré-verificação (`OPTIONS`) não exige sessão nem conta para o limite de pedidos. O cabeçalho `Idempotent-Replayed` fica legível pelo navegador.
+- Depois de mudar `CORS_ORIGINS`, é preciso reiniciar a API (no Compose: `docker compose up -d api`, que volta a ler o `.env`).
 
 ## Autenticação
 
