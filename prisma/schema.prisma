@@ -97,6 +97,7 @@ model Service {
   description String
   priceCents  Int
   category    ServiceCategory @default(OTHER)
+  imageUrl    String?
   deletedAt   DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt

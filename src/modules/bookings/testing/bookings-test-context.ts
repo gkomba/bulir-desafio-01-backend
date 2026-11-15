@@ -1,4 +1,5 @@
 import { CreateService } from '../../services/application/create-service.use-case.js';
+import { FakeImageStorage } from '../../services/testing/fake-image-storage.js';
 import { InMemoryServiceRepository } from '../../services/testing/in-memory-service.repository.js';
 import { Role } from '../../users/domain/role.enum.js';
 import { InMemoryUserRepository } from '../../users/testing/in-memory-user.repository.js';
@@ -45,7 +46,7 @@ export function createBookingsContext() {
     newClient: (balanceCents = 0) => newUser(Role.CLIENT, balanceCents),
     newProvider: () => newUser(Role.PROVIDER),
     newService: (providerId: string, priceCents = 10_000) =>
-      new CreateService(services).execute(providerId, {
+      new CreateService(services, new FakeImageStorage()).execute(providerId, {
         name: 'Corte de cabelo',
         description: 'Corte masculino',
         priceCents,

@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { createTestApp, signUp } from './support/create-test-app.js';
@@ -201,6 +202,247 @@ describe('Serviços (e2e)', () => {
       expect(
         (await client.http.get('/v1/services').expect(200)).body.total,
       ).toBe(5);
+    });
+  });
+
+  describe('imagens (Cloudinary)', () => {
+    const IMAGEM =
+      'https://res.cloudinary.com/nuvem-teste/image/upload/v1700000000/bulir/services/abc123.jpg';
+    const OUTRA =
+      'https://res.cloudinary.com/nuvem-teste/image/upload/v1700000001/bulir/services/def456.png';
+
+    describe('autorização de envio', () => {
+      it('o prestador recebe o necessário para enviar a imagem, com a assinatura certa', async () => {
+        const provider = await signUp(app, 'PROVIDER');
+        const res = await provider.http
+          .post('/v1/services/image-signature')
+          .expect(200);
+
+        expect(res.body).toMatchObject({
+          uploadUrl: 'https://api.cloudinary.com/v1_1/nuvem-teste/image/upload',
+          apiKey: 'chave-teste',
+          folder: 'bulir/services',
+          allowedFormats: 'jpg,jpeg,png,webp',
+        });
+        const esperada = createHash('sha1')
+          .update(
+            `allowed_formats=jpg,jpeg,png,webp&folder=bulir/services&timestamp=${res.body.timestamp}segredo-teste`,
+          )
+          .digest('hex');
+        expect(res.body.signature).toBe(esperada);
+        expect(Math.abs(res.body.timestamp - Date.now() / 1000)).toBeLessThan(
+          30,
+        );
+      });
+
+      it('nunca devolve o segredo', async () => {
+        const provider = await signUp(app, 'PROVIDER');
+        const res = await provider.http
+          .post('/v1/services/image-signature')
+          .expect(200);
+        expect(JSON.stringify(res.body)).not.toContain('segredo-teste');
+        expect(Object.keys(res.body).sort()).toEqual([
+          'allowedFormats',
+          'apiKey',
+          'folder',
+          'signature',
+          'timestamp',
+          'uploadUrl',
+        ]);
+      });
+
+      it('só os prestadores a pedem: o cliente recebe 403 e quem não entrou 401', async () => {
+        const client = await signUp(app, 'CLIENT');
+        await client.http.post('/v1/services/image-signature').expect(403);
+        await request(app.getHttpServer())
+          .post('/v1/services/image-signature')
+          .expect(401);
+      });
+
+      it('sem o Cloudinary configurado, responde 503', async () => {
+        const antes = process.env.CLOUDINARY_CLOUD_NAME;
+        process.env.CLOUDINARY_CLOUD_NAME = '';
+        const { app: semConfig } = await createTestApp();
+        try {
+          const provider = await signUp(semConfig, 'PROVIDER');
+          const res = await provider.http
+            .post('/v1/services/image-signature')
+            .expect(503);
+          expect(res.body.message).toMatch(/não está disponível/);
+        } finally {
+          // Atribuir `undefined` deixaria a string "undefined" no ambiente.
+          if (antes === undefined) delete process.env.CLOUDINARY_CLOUD_NAME;
+          else process.env.CLOUDINARY_CLOUD_NAME = antes;
+          await semConfig.close();
+        }
+      });
+    });
+
+    it('um serviço novo não tem imagem', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const res = await provider.http
+        .post('/v1/services')
+        .send(service)
+        .expect(201);
+      expect(res.body.imageUrl).toBeNull();
+    });
+
+    it('cria com uma imagem enviada, e o GET e a lista devolvem-na', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const { body } = await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: IMAGEM })
+        .expect(201);
+      expect(body.imageUrl).toBe(IMAGEM);
+
+      const get = await provider.http
+        .get(`/v1/services/${body.id}`)
+        .expect(200);
+      expect(get.body.imageUrl).toBe(IMAGEM);
+      const lista = await provider.http.get('/v1/services').expect(200);
+      expect(lista.body.items[0].imageUrl).toBe(IMAGEM);
+    });
+
+    it.each([
+      [
+        'de outro anfitrião',
+        'https://evil.com/nuvem-teste/image/upload/v1/bulir/services/a.jpg',
+      ],
+      [
+        'em http',
+        'http://res.cloudinary.com/nuvem-teste/image/upload/v1/bulir/services/a.jpg',
+      ],
+      [
+        'de outra conta Cloudinary',
+        'https://res.cloudinary.com/outra/image/upload/v1/bulir/services/a.jpg',
+      ],
+      [
+        'de outra pasta',
+        'https://res.cloudinary.com/nuvem-teste/image/upload/v1/outra/a.jpg',
+      ],
+      [
+        'que não é uma imagem',
+        'https://res.cloudinary.com/nuvem-teste/image/upload/v1/bulir/services/a.svg',
+      ],
+      [
+        'com parâmetros',
+        'https://res.cloudinary.com/nuvem-teste/image/upload/v1/bulir/services/a.jpg?x=1',
+      ],
+      ['javascript:', 'javascript:alert(1)'],
+    ])('recusa criar com um endereço %s', async (_nome, imageUrl) => {
+      const provider = await signUp(app, 'PROVIDER');
+      const res = await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl })
+        .expect(400);
+      expect(res.body.message).toMatch(/imagem/);
+      expect(
+        (await provider.http.get('/v1/services').expect(200)).body.total,
+      ).toBe(0);
+    });
+
+    it('recusa um imageUrl que não é texto ou é demasiado longo', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: 123 })
+        .expect(400);
+      await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: `https://x.com/${'a'.repeat(500)}` })
+        .expect(400);
+    });
+
+    it('o dono põe, muda e tira a imagem', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const { body } = await provider.http
+        .post('/v1/services')
+        .send(service)
+        .expect(201);
+      const patch = (corpo: object) =>
+        provider.http.patch(`/v1/services/${body.id}`).send(corpo);
+
+      expect(
+        (await patch({ imageUrl: IMAGEM }).expect(200)).body.imageUrl,
+      ).toBe(IMAGEM);
+      expect((await patch({ imageUrl: OUTRA }).expect(200)).body.imageUrl).toBe(
+        OUTRA,
+      );
+      expect(
+        (await patch({ name: 'Novo nome' }).expect(200)).body.imageUrl,
+      ).toBe(OUTRA);
+      const sem = await patch({ imageUrl: null }).expect(200);
+      expect(sem.body).toMatchObject({ imageUrl: null, name: 'Novo nome' });
+    });
+
+    it('recusa um imageUrl vazio no PATCH, tal como ao criar', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const { body } = await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: IMAGEM })
+        .expect(201);
+      await provider.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ imageUrl: '' })
+        .expect(400);
+      await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: '' })
+        .expect(400);
+      expect(
+        (await provider.http.get(`/v1/services/${body.id}`).expect(200)).body
+          .imageUrl,
+      ).toBe(IMAGEM);
+    });
+
+    it('um PATCH só com imageUrl conta como alteração (não dá 400 de "nada a alterar")', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const { body } = await provider.http
+        .post('/v1/services')
+        .send(service)
+        .expect(201);
+      await provider.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ imageUrl: IMAGEM })
+        .expect(200);
+    });
+
+    it('recusa mudar para um endereço estranho, e a imagem anterior fica', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const { body } = await provider.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: IMAGEM })
+        .expect(201);
+      await provider.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ imageUrl: 'https://evil.com/x.jpg' })
+        .expect(400);
+      expect(
+        (await provider.http.get(`/v1/services/${body.id}`).expect(200)).body
+          .imageUrl,
+      ).toBe(IMAGEM);
+    });
+
+    it('só o dono muda a imagem; o cliente nem cria serviços', async () => {
+      const owner = await signUp(app, 'PROVIDER');
+      const other = await signUp(app, 'PROVIDER');
+      const client = await signUp(app, 'CLIENT');
+      const { body } = await owner.http
+        .post('/v1/services')
+        .send(service)
+        .expect(201);
+
+      await other.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ imageUrl: IMAGEM })
+        .expect(403);
+      await client.http
+        .post('/v1/services')
+        .send({ ...service, imageUrl: IMAGEM })
+        .expect(403);
+      expect(
+        (await owner.http.get(`/v1/services/${body.id}`)).body.imageUrl,
+      ).toBeNull();
     });
   });
 

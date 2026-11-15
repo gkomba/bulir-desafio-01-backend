@@ -37,4 +37,10 @@ export class CreateServiceDto {
   @IsOptional()
   @IsEnum(ServiceCategory)
   category?: ServiceCategory;
+
+  /** Endereço de uma imagem já enviada para a plataforma. Opcional. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string | null;
 }

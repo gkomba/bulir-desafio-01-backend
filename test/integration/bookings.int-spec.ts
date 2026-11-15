@@ -65,6 +65,7 @@ describe.skipIf(!url)('Reservas com Postgres real (concorrência)', () => {
       description: 'd',
       priceCents: price,
       category: 'OTHER',
+      imageUrl: null,
     });
     const place = () =>
       bookings.place({

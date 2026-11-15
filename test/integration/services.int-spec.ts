@@ -49,6 +49,7 @@ describe.skipIf(!url)('Serviços e categorias com Postgres real', () => {
     description: 'd',
     priceCents: 1_000,
     category,
+    imageUrl: null,
   });
 
   it('guarda e devolve a categoria', async () => {
@@ -122,6 +123,55 @@ describe.skipIf(!url)('Serviços e categorias com Postgres real', () => {
         })
       ).total,
     ).toBe(0);
+  });
+
+  it('um serviço novo fica sem imagem', async () => {
+    const p = await newProvider();
+    const s = await services.create(draft(p.id, 'Corte', 'BEAUTY'));
+    expect(s.imageUrl).toBeNull();
+    expect((await services.findById(s.id))?.imageUrl).toBeNull();
+  });
+
+  it('guarda o endereço da imagem, e null tira-a', async () => {
+    const p = await newProvider();
+    const url =
+      'https://res.cloudinary.com/n/image/upload/v1/bulir/services/a.jpg';
+    const s = await services.create({
+      ...draft(p.id, 'Corte', 'BEAUTY'),
+      imageUrl: url,
+    });
+    expect(s.imageUrl).toBe(url);
+    const sem = await services.update(s.id, { imageUrl: null });
+    expect(sem.imageUrl).toBeNull();
+  });
+
+  it('editar outro campo mantém a imagem', async () => {
+    const p = await newProvider();
+    const url =
+      'https://res.cloudinary.com/n/image/upload/v1/bulir/services/a.jpg';
+    const s = await services.create({
+      ...draft(p.id, 'Corte', 'BEAUTY'),
+      imageUrl: url,
+    });
+    const depois = await services.update(s.id, { name: 'Outro' });
+    expect(depois).toMatchObject({ name: 'Outro', imageUrl: url });
+  });
+
+  it('a lista traz a imagem de cada serviço', async () => {
+    const p = await newProvider();
+    const url =
+      'https://res.cloudinary.com/n/image/upload/v1/bulir/services/a.jpg';
+    await services.create({ ...draft(p.id, 'Com', 'BEAUTY'), imageUrl: url });
+    await services.create(draft(p.id, 'Sem', 'BEAUTY'));
+    const page = await services.list({
+      page: 1,
+      pageSize: 10,
+      providerId: p.id,
+    });
+    expect(page.items.map((i) => [i.name, i.imageUrl])).toEqual([
+      ['Sem', null],
+      ['Com', url],
+    ]);
   });
 
   it('muda a categoria sem mexer no resto', async () => {

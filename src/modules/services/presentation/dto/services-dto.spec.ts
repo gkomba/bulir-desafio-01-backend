@@ -53,6 +53,43 @@ describe('DTOs de serviços', () => {
     });
   });
 
+  describe('imageUrl', () => {
+    const url =
+      'https://res.cloudinary.com/n/image/upload/v1/bulir/services/a.jpg';
+
+    it('é opcional ao criar e ao editar', async () => {
+      expect(await errorsOf(CreateServiceDto, valid)).toEqual([]);
+      expect(await errorsOf(UpdateServiceDto, {})).toEqual([]);
+    });
+
+    it('aceita um texto, ou null para tirar a imagem', async () => {
+      expect(
+        await errorsOf(CreateServiceDto, { ...valid, imageUrl: url }),
+      ).toEqual([]);
+      expect(await errorsOf(UpdateServiceDto, { imageUrl: url })).toEqual([]);
+      expect(await errorsOf(UpdateServiceDto, { imageUrl: null })).toEqual([]);
+    });
+
+    it.each([123, true, {}, ['a']])('recusa %j', async (imageUrl) => {
+      expect(await errorsOf(CreateServiceDto, { ...valid, imageUrl })).toEqual([
+        'imageUrl',
+      ]);
+      expect(await errorsOf(UpdateServiceDto, { imageUrl })).toEqual([
+        'imageUrl',
+      ]);
+    });
+
+    it('recusa mais de 500 caracteres', async () => {
+      const longo = `https://x.com/${'a'.repeat(490)}`;
+      expect(
+        await errorsOf(CreateServiceDto, { ...valid, imageUrl: longo }),
+      ).toEqual(['imageUrl']);
+      expect(await errorsOf(UpdateServiceDto, { imageUrl: longo })).toEqual([
+        'imageUrl',
+      ]);
+    });
+  });
+
   describe('categoria', () => {
     it.each([
       'HOME',
