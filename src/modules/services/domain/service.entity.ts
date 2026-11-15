@@ -1,3 +1,5 @@
+import type { ServiceCategory } from './service-category.js';
+
 export interface ServiceEntity {
   id: string;
   providerId: string;
@@ -5,6 +7,7 @@ export interface ServiceEntity {
   description: string;
   /** Preço em cêntimos, inteiro, para evitar erros de vírgula flutuante. */
   priceCents: number;
+  category: ServiceCategory;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -12,5 +15,5 @@ export interface ServiceEntity {
 export type NewService = Omit<ServiceEntity, 'id' | 'createdAt' | 'updatedAt'>;
 
 export type ServicePatch = Partial<
-  Pick<ServiceEntity, 'name' | 'description' | 'priceCents'>
+  Pick<ServiceEntity, 'name' | 'description' | 'priceCents' | 'category'>
 >;

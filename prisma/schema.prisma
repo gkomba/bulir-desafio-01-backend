@@ -7,6 +7,17 @@ datasource db {
   provider = "postgresql"
 }
 
+enum ServiceCategory {
+  HOME
+  BEAUTY
+  TECHNOLOGY
+  EDUCATION
+  HEALTH
+  EVENTS
+  AUTOMOTIVE
+  OTHER
+}
+
 enum Role {
   CLIENT
   PROVIDER
@@ -80,14 +91,15 @@ model RefreshToken {
 }
 
 model Service {
-  id          String    @id @default(uuid())
+  id          String          @id @default(uuid())
   providerId  String
   name        String
   description String
   priceCents  Int
+  category    ServiceCategory @default(OTHER)
   deletedAt   DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   provider User      @relation(fields: [providerId], references: [id])
   bookings Booking[]

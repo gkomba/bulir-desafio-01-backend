@@ -102,8 +102,8 @@ Todas as rotas têm o prefixo `/v1`, exceto `GET /health`. A documentação comp
 | `POST /auth/reset-password`                   | público              | Define a nova senha com o token do e-mail.                         |
 | `POST /payments`                              | cliente              | Carrega saldo com um pagamento simulado. Aceita `Idempotency-Key`. |
 | `GET /payments`, `GET /payments/:id`          | cliente              | Histórico de pagamentos (filtro `status`, paginado) e detalhe.     |
-| `POST /services`                              | prestador            | Cria um serviço.                                                   |
-| `GET /services`, `GET /services/:id`          | autenticado          | Lista (paginada, filtro `providerId`) e consulta.                  |
+| `POST /services`                              | prestador            | Cria um serviço (com `category`, opcional).                        |
+| `GET /services`, `GET /services/:id`          | autenticado          | Lista (paginada, filtros `providerId` e `category`) e consulta.    |
 | `PATCH /services/:id`, `DELETE /services/:id` | prestador dono       | Altera e remove.                                                   |
 | `POST /bookings`                              | cliente              | Cria uma reserva e move o saldo. Aceita `Idempotency-Key`.         |
 | `GET /bookings`, `GET /bookings/:id`          | autenticado          | Histórico (filtro `status`, paginado) e detalhe.                   |
@@ -195,6 +195,7 @@ Sem o cabeçalho, nada muda: a web continua só com cookies. A app guarda os tok
 - **Concluir:** só o prestador do serviço. Não mexe em saldos, porque o pagamento acontece na reserva.
 - **Reagendar:** só o cliente dono, com a reserva ativa e para uma data futura.
 - **Estados:** `CONFIRMED`, `COMPLETED` e `CANCELLED`.
+- **Categorias:** cada serviço tem uma `category` de uma lista fixa: `HOME`, `BEAUTY`, `TECHNOLOGY`, `EDUCATION`, `HEALTH`, `EVENTS`, `AUTOMOTIVE` e `OTHER`. É opcional ao criar (por omissão, `OTHER`), muda-se com `PATCH` e filtra-se com `GET /services?category=`. Uma categoria fora da lista dá 400. Os serviços que já existiam ficam em `OTHER`. Os nomes em português ficam do lado do cliente.
 - A reserva guarda o nome e o preço do serviço no momento da compra. Mudar ou remover o serviço não altera o histórico (a remoção é lógica, com `deletedAt`).
 - A base de dados garante o resto, com `CHECK (balanceCents >= 0)` e `CHECK (priceCents > 0)`.
 - Quem não é participante de uma reserva recebe 404, para não revelar que ela existe.

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { ServiceCategory } from '../../domain/service-category.js';
 
 export class ListServicesQueryDto {
   @IsOptional()
@@ -18,4 +19,8 @@ export class ListServicesQueryDto {
   @IsOptional()
   @IsUUID()
   providerId?: string;
+
+  @IsOptional()
+  @IsEnum(ServiceCategory)
+  category?: ServiceCategory;
 }

@@ -53,6 +53,44 @@ describe('DTOs de serviços', () => {
     });
   });
 
+  describe('categoria', () => {
+    it.each([
+      'HOME',
+      'BEAUTY',
+      'TECHNOLOGY',
+      'EDUCATION',
+      'HEALTH',
+      'EVENTS',
+      'AUTOMOTIVE',
+      'OTHER',
+    ])('aceita %s ao criar, editar e filtrar', async (category) => {
+      expect(await errorsOf(CreateServiceDto, { ...valid, category })).toEqual(
+        [],
+      );
+      expect(await errorsOf(UpdateServiceDto, { category })).toEqual([]);
+      expect(await errorsOf(ListServicesQueryDto, { category })).toEqual([]);
+    });
+
+    it('é opcional ao criar', async () => {
+      expect(await errorsOf(CreateServiceDto, valid)).toEqual([]);
+    });
+
+    it.each(['casa', 'Home', 'CASA', '', 'home ', 1])(
+      'recusa %j',
+      async (category) => {
+        expect(
+          await errorsOf(CreateServiceDto, { ...valid, category }),
+        ).toEqual(['category']);
+        expect(await errorsOf(UpdateServiceDto, { category })).toEqual([
+          'category',
+        ]);
+        expect(await errorsOf(ListServicesQueryDto, { category })).toEqual([
+          'category',
+        ]);
+      },
+    );
+  });
+
   describe('UpdateServiceDto', () => {
     it('aceita só alguns campos, ou nenhum', async () => {
       expect(await errorsOf(UpdateServiceDto, { priceCents: 100 })).toEqual([]);
