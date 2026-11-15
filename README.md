@@ -83,6 +83,7 @@ Todas usam a senha `Senha-Segura-123`.
 | `JWT_SECRET`                                        | Segredo de assinatura do access token. Obrigatório. Gere com `openssl rand -hex 32`. |
 | `FRONTEND_URL`                                      | Base do link enviado no e-mail de recuperação de senha. Obrigatório.                 |
 | `CORS_ORIGINS`                                      | Origens de navegador autorizadas, separadas por vírgulas (ver CORS). Opcional.       |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Conta do Cloudinary para as imagens dos serviços (ver Imagens). Opcionais: sem elas, o envio de imagens responde 503. |
 | `RESEND_API_KEY`                                    | Chave da API do Resend. Obrigatória.                                                 |
 | `MAIL_FROM`                                         | Remetente. Com `onboarding@resend.dev` só se entrega ao dono da conta Resend.        |
 
@@ -103,7 +104,8 @@ Todas as rotas têm o prefixo `/v1`, exceto `GET /health`. A documentação comp
 | `POST /auth/reset-password`                   | público              | Define a nova senha com o token do e-mail.                         |
 | `POST /payments`                              | cliente              | Carrega saldo com um pagamento simulado. Aceita `Idempotency-Key`. |
 | `GET /payments`, `GET /payments/:id`          | cliente              | Histórico de pagamentos (filtro `status`, paginado) e detalhe.     |
-| `POST /services`                              | prestador            | Cria um serviço (com `category`, opcional).                        |
+| `POST /services`                              | prestador            | Cria um serviço (com `category` e `imageUrl`, opcionais).          |
+| `POST /services/image-signature`              | prestador            | Autoriza o envio de uma imagem (assinatura de curta duração).      |
 | `GET /services`, `GET /services/:id`          | autenticado          | Lista (paginada, filtros `providerId` e `category`) e consulta.    |
 | `PATCH /services/:id`, `DELETE /services/:id` | prestador dono       | Altera e remove.                                                   |
 | `POST /bookings`                              | cliente              | Cria uma reserva e move o saldo. Aceita `Idempotency-Key`.         |
@@ -165,6 +167,21 @@ curl -s -b c.jar -H "$J" -H "Idempotency-Key: pedido-1" $B/payments \
 - **Integridade:** o pagamento passa de `PENDING` para `SUCCEEDED` e o saldo é creditado na mesma transação, e só uma chamada consegue fazê-lo. O saldo máximo é de 5 000 000 000 cêntimos (50 000 000,00 Kz, ver "Teto de saldo"): acima disso o pagamento fica `FAILED` com `BALANCE_LIMIT_EXCEEDED`.
 - Valor entre 1 e 100 000 000 cêntimos (0,01 Kz a 1 000 000,00 Kz) por pagamento, e no máximo 10 pagamentos por minuto.
 - `GET /payments` e `GET /payments/:id` mostram o histórico do cliente. Só clientes pagam, e os prestadores recebem 403.
+
+## Imagens dos serviços
+
+As imagens ficam no [Cloudinary](https://cloudinary.com), e **o ficheiro nunca passa pela API**. O envio é assinado pelo backend:
+
+1. O prestador chama `POST /services/image-signature` e recebe `{ uploadUrl, apiKey, timestamp, folder, allowedFormats, signature }`.
+2. A app envia a imagem diretamente a `uploadUrl` (POST multipart, com o `file` e esses campos).
+3. O Cloudinary responde com o `secure_url`. A app indica-o em `imageUrl` ao criar ou editar o serviço (`PATCH` com `"imageUrl": null` tira a imagem).
+
+- **O segredo nunca sai do servidor.** A assinatura cobre a pasta (`bulir/services`), os formatos (`jpg`, `jpeg`, `png`, `webp`) e o instante: a app não os pode alterar, e a assinatura vale poucos minutos.
+- **A API só guarda endereços de imagens da sua conta.** Um `imageUrl` tem de ser `https://res.cloudinary.com/<conta>/image/upload/[...]/bulir/services/<nome>.<formato>`, sem parâmetros, credenciais nem porta. Qualquer outro dá 400: não se guardam endereços arbitrários.
+- Só os prestadores pedem a assinatura, e só o dono do serviço muda a imagem.
+- Sem as três variáveis `CLOUDINARY_*`, a assinatura responde 503 e nenhuma imagem é aceite, mas tudo o resto funciona.
+- Limitação: quando uma imagem é substituída ou removida, a antiga continua no Cloudinary (apagá-la exigiria outra chamada com o segredo). Pode limpar-se mais tarde.
+- A assinatura é o SHA-1 de `allowed_formats=…&folder=…&timestamp=…` mais o segredo, como o Cloudinary pede, calculada com o `crypto` do Node (sem dependências novas).
 
 ## CORS
 
