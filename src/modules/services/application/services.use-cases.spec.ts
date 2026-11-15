@@ -1,3 +1,4 @@
+import type { ServiceCategory } from '../domain/service-category.js';
 import {
   NotServiceOwnerError,
   ServiceNotFoundError,
@@ -19,6 +20,124 @@ describe('casos de uso de serviços', () => {
       const service = await ctx.createService.execute('p1', validService);
       expect(service).toMatchObject({ ...validService, providerId: 'p1' });
       expect(service.id).toBeTruthy();
+    });
+  });
+
+  describe('categorias', () => {
+    it('sem categoria, o serviço fica em "Outros"', async () => {
+      const service = await ctx.createService.execute('p1', validService);
+      expect(service.category).toBe('OTHER');
+    });
+
+    it('guarda a categoria indicada', async () => {
+      const service = await ctx.createService.execute('p1', {
+        ...validService,
+        category: 'BEAUTY',
+      });
+      expect(service.category).toBe('BEAUTY');
+    });
+
+    it('o dono muda a categoria sem mexer no resto', async () => {
+      const { id } = await ctx.createService.execute('p1', validService);
+      const updated = await ctx.updateService.execute('p1', id, {
+        category: 'HEALTH',
+      });
+      expect(updated).toMatchObject({ ...validService, category: 'HEALTH' });
+    });
+
+    describe('filtrar a lista', () => {
+      beforeEach(async () => {
+        const novo = (
+          providerId: string,
+          name: string,
+          category: ServiceCategory,
+        ) =>
+          ctx.createService.execute(providerId, {
+            ...validService,
+            name,
+            category,
+          });
+        await novo('p1', 'Corte 1', 'BEAUTY');
+        await novo('p1', 'Corte 2', 'BEAUTY');
+        await novo('p2', 'Corte 3', 'BEAUTY');
+        await novo('p1', 'Massagem', 'HEALTH');
+        await ctx.createService.execute('p2', {
+          ...validService,
+          name: 'Sem categoria',
+        });
+      });
+
+      it('só devolve a categoria pedida, com o total certo', async () => {
+        const page = await ctx.listServices.execute({
+          page: 1,
+          pageSize: 20,
+          category: 'BEAUTY',
+        });
+        expect(page.total).toBe(3);
+        expect(page.items.map((s) => s.name)).toEqual([
+          'Corte 3',
+          'Corte 2',
+          'Corte 1',
+        ]);
+      });
+
+      it('combina com o filtro por prestador', async () => {
+        const page = await ctx.listServices.execute({
+          page: 1,
+          pageSize: 20,
+          providerId: 'p1',
+          category: 'BEAUTY',
+        });
+        expect(page.items.map((s) => s.name)).toEqual(['Corte 2', 'Corte 1']);
+      });
+
+      it('pagina dentro da categoria', async () => {
+        const page = await ctx.listServices.execute({
+          page: 2,
+          pageSize: 2,
+          category: 'BEAUTY',
+        });
+        expect(page).toMatchObject({ total: 3, page: 2 });
+        expect(page.items.map((s) => s.name)).toEqual(['Corte 1']);
+      });
+
+      it('os serviços sem categoria aparecem em "Outros"', async () => {
+        const page = await ctx.listServices.execute({
+          page: 1,
+          pageSize: 20,
+          category: 'OTHER',
+        });
+        expect(page.items.map((s) => s.name)).toEqual(['Sem categoria']);
+      });
+
+      it('sem filtro, devolve todas as categorias', async () => {
+        const page = await ctx.listServices.execute({ page: 1, pageSize: 20 });
+        expect(page.total).toBe(5);
+      });
+
+      it('uma categoria sem serviços devolve a lista vazia', async () => {
+        const page = await ctx.listServices.execute({
+          page: 1,
+          pageSize: 20,
+          category: 'AUTOMOTIVE',
+        });
+        expect(page).toMatchObject({ total: 0, items: [] });
+      });
+
+      it('um serviço removido deixa de aparecer na categoria', async () => {
+        const { items } = await ctx.listServices.execute({
+          page: 1,
+          pageSize: 20,
+          category: 'HEALTH',
+        });
+        await ctx.deleteService.execute('p1', items[0]!.id);
+        const depois = await ctx.listServices.execute({
+          page: 1,
+          pageSize: 20,
+          category: 'HEALTH',
+        });
+        expect(depois.total).toBe(0);
+      });
     });
   });
 

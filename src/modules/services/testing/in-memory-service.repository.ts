@@ -34,12 +34,16 @@ export class InMemoryServiceRepository extends ServiceRepository {
     page,
     pageSize,
     providerId,
+    category,
   }: ListServicesQuery): Promise<Page<ServiceEntity>> {
     // Mais recentes primeiro: ordem de inserção invertida.
     const all = [...this.items]
       .reverse()
       .filter(
-        (s) => !s.deletedAt && (!providerId || s.providerId === providerId),
+        (s) =>
+          !s.deletedAt &&
+          (!providerId || s.providerId === providerId) &&
+          (!category || s.category === category),
       );
     const start = (page - 1) * pageSize;
     return {

@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsEnum,
   IsInt,
   IsOptional,
   IsString,
@@ -8,6 +9,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { ServiceCategory } from '../../domain/service-category.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -32,4 +34,8 @@ export class UpdateServiceDto {
   @Min(1)
   @Max(1_000_000_000)
   priceCents?: number;
+
+  @IsOptional()
+  @IsEnum(ServiceCategory)
+  category?: ServiceCategory;
 }

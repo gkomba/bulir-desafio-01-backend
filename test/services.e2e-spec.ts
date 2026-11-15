@@ -91,6 +91,119 @@ describe('Serviços (e2e)', () => {
     expect(onlyB.body.total).toBe(1);
   });
 
+  describe('categorias', () => {
+    it('um serviço sem categoria fica em OTHER', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const res = await provider.http
+        .post('/v1/services')
+        .send(service)
+        .expect(201);
+      expect(res.body.category).toBe('OTHER');
+    });
+
+    it('guarda a categoria indicada, e o GET devolve-a', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      const { body } = await provider.http
+        .post('/v1/services')
+        .send({ ...service, category: 'BEAUTY' })
+        .expect(201);
+      expect(body.category).toBe('BEAUTY');
+      const get = await provider.http
+        .get(`/v1/services/${body.id}`)
+        .expect(200);
+      expect(get.body.category).toBe('BEAUTY');
+    });
+
+    it('recusa uma categoria que não existe', async () => {
+      const provider = await signUp(app, 'PROVIDER');
+      await provider.http
+        .post('/v1/services')
+        .send({ ...service, category: 'CASA' })
+        .expect(400);
+      await provider.http.get('/v1/services?category=casa').expect(400);
+    });
+
+    it('só o dono muda a categoria', async () => {
+      const owner = await signUp(app, 'PROVIDER');
+      const other = await signUp(app, 'PROVIDER');
+      const { body } = await owner.http
+        .post('/v1/services')
+        .send(service)
+        .expect(201);
+
+      await other.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ category: 'HEALTH' })
+        .expect(403);
+      const ok = await owner.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ category: 'HEALTH' })
+        .expect(200);
+      expect(ok.body).toMatchObject({ ...service, category: 'HEALTH' });
+      await owner.http
+        .patch(`/v1/services/${body.id}`)
+        .send({ category: 'x' })
+        .expect(400);
+    });
+
+    it('o cliente não cria nem muda categorias', async () => {
+      const client = await signUp(app, 'CLIENT');
+      await client.http
+        .post('/v1/services')
+        .send({ ...service, category: 'HOME' })
+        .expect(403);
+    });
+
+    it('filtra o catálogo por categoria, com o total e a paginação certos', async () => {
+      const a = await signUp(app, 'PROVIDER');
+      const b = await signUp(app, 'PROVIDER');
+      const client = await signUp(app, 'CLIENT');
+      const criar = (u: typeof a, name: string, category?: string) =>
+        u.http
+          .post('/v1/services')
+          .send({ ...service, name, ...(category && { category }) })
+          .expect(201);
+      await criar(a, 'Corte 1', 'BEAUTY');
+      await criar(a, 'Corte 2', 'BEAUTY');
+      await criar(b, 'Corte 3', 'BEAUTY');
+      await criar(a, 'Massagem', 'HEALTH');
+      await criar(b, 'Sem categoria');
+
+      const beauty = await client.http
+        .get('/v1/services?category=BEAUTY')
+        .expect(200);
+      expect(beauty.body.total).toBe(3);
+      expect(beauty.body.items.map((s: { name: string }) => s.name)).toEqual([
+        'Corte 3',
+        'Corte 2',
+        'Corte 1',
+      ]);
+
+      const doA = await client.http
+        .get(`/v1/services?category=BEAUTY&providerId=${a.id}`)
+        .expect(200);
+      expect(doA.body.total).toBe(2);
+
+      const pagina = await client.http
+        .get('/v1/services?category=BEAUTY&page=2&pageSize=2')
+        .expect(200);
+      expect(pagina.body).toMatchObject({ total: 3, page: 2 });
+      expect(pagina.body.items).toHaveLength(1);
+
+      expect(
+        (await client.http.get('/v1/services?category=OTHER').expect(200)).body
+          .total,
+      ).toBe(1);
+      expect(
+        (await client.http.get('/v1/services?category=AUTOMOTIVE').expect(200))
+          .body.total,
+      ).toBe(0);
+      expect(
+        (await client.http.get('/v1/services').expect(200)).body.total,
+      ).toBe(5);
+    });
+  });
+
   it('rejeita dados inválidos e campos desconhecidos', async () => {
     const provider = await signUp(app, 'PROVIDER');
     await provider.http

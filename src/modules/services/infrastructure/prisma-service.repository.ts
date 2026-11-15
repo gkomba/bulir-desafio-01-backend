@@ -29,8 +29,13 @@ export class PrismaServiceRepository extends ServiceRepository {
     page,
     pageSize,
     providerId,
+    category,
   }: ListServicesQuery): Promise<Page<ServiceEntity>> {
-    const where = { deletedAt: null, ...(providerId && { providerId }) };
+    const where = {
+      deletedAt: null,
+      ...(providerId && { providerId }),
+      ...(category && { category }),
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.service.findMany({
         where,

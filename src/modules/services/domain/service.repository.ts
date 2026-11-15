@@ -1,3 +1,4 @@
+import type { ServiceCategory } from './service-category.js';
 import type {
   NewService,
   ServiceEntity,
@@ -8,6 +9,7 @@ export interface ListServicesQuery {
   page: number;
   pageSize: number;
   providerId?: string;
+  category?: ServiceCategory;
 }
 
 export interface Page<T> {
